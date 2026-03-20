@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import Navbar from "@/components/Navbar";
 
 const ICE = "#BAE6FD";
 const ICE_50 = "rgba(186, 230, 253, 0.5)";
@@ -94,29 +95,7 @@ export default function Home() {
 
   return (
     <main style={{ backgroundColor: PAGE_BG, color: ICE, minHeight: "100vh" }}>
-      {/* NAV */}
-      <nav
-        style={{
-          borderBottom: `1px solid ${ICE_10}`,
-          backgroundColor: CARD_BG,
-        }}
-        className="px-6 py-4"
-      >
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <Logo />
-          <a
-            href="#waitlist"
-            style={{
-              border: `1px solid ${ICE_25}`,
-              color: ICE,
-              borderRadius: "6px",
-            }}
-            className="px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-75"
-          >
-            Join Waitlist
-          </a>
-        </div>
-      </nav>
+      <Navbar />
 
       {/* HERO */}
       <section className="px-6 py-24 md:py-36 text-center max-w-4xl mx-auto">
