@@ -1,48 +1,55 @@
-import WebSocket from 'ws'
+// Uses Node.js 22+ built-in WebSocket — no npm package, no webpack issues
+import { initMarketCache, lookupMarket } from './market-cache'
+import { runGates } from './gates'
 
 const WS_URL = 'wss://ws-subscriptions-clob.polymarket.com/ws/market'
-const GAMMA_MARKETS_URL = 'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=100'
 
 let ws: WebSocket | null = null
 let pingInterval: ReturnType<typeof setInterval> | null = null
 let isConnecting = false
+let readyAt = 0
 
-async function fetchActiveTokenIds(): Promise<string[]> {
-  try {
-    const res = await fetch(GAMMA_MARKETS_URL)
-    const markets = await res.json() as Array<{ tokens?: Array<{ token_id: string }> }>
-    const ids: string[] = []
-    for (const market of markets) {
-      if (market.tokens) {
-        for (const token of market.tokens) {
-          if (token.token_id) ids.push(token.token_id)
-        }
-      }
-    }
-    console.log(`[SlopeSurge] Fetched ${ids.length} token IDs from ${markets.length} active markets`)
-    return ids
-  } catch (err) {
-    console.error('[SlopeSurge] Failed to fetch markets:', err)
-    return []
-  }
-}
+// Deduplicate by hash — Polymarket fires two events per trade (YES + NO token)
+const seenHashes = new Set<string>()
+setInterval(() => seenHashes.clear(), 5 * 60_000)
 
 async function connect() {
   if (isConnecting || (ws && ws.readyState === WebSocket.OPEN)) return
   isConnecting = true
 
-  const assetIds = await fetchActiveTokenIds()
+  await initMarketCache()
+
+  const sportsRes = await fetch('https://gamma-api.polymarket.com/markets?tag_id=100639&active=true&closed=false&limit=500')
+  const sportsMarkets = await sportsRes.json() as Record<string, unknown>[]
+
+  const assetIds: string[] = []
+
+  for (const m of sportsMarkets) {
+    const raw = m.clobTokenIds
+    if (Array.isArray(raw)) {
+      assetIds.push(...raw.map(String).filter(Boolean))
+    } else if (typeof raw === 'string' && raw.length > 0) {
+      try {
+        const parsed = JSON.parse(raw) as string[]
+        assetIds.push(...parsed.map(String).filter(Boolean))
+      } catch { assetIds.push(raw) }
+    }
+  }
+
   if (assetIds.length === 0) {
-    console.error('[SlopeSurge] No token IDs fetched — aborting connection')
+    console.error('[SlopeSurge] No token IDs — aborting')
     isConnecting = false
     return
   }
 
+  console.log(`[SlopeSurge] Subscribing to ${assetIds.length} Sports token IDs`)
+
   ws = new WebSocket(WS_URL)
 
-  ws.on('open', () => {
+  ws.addEventListener('open', () => {
     isConnecting = false
-    console.log('\n[SlopeSurge] WebSocket connected — listening for trades...\n')
+    readyAt = Date.now() + 10000
+    console.log('\n[SlopeSurge] WebSocket connected — warming up for 10s...\n')
 
     ws!.send(JSON.stringify({
       type: 'market',
@@ -50,49 +57,61 @@ async function connect() {
       custom_feature_enabled: true,
     }))
 
-    // heartbeat required every 10s
     pingInterval = setInterval(() => {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send('PING')
-      }
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send('PING')
     }, 10000)
   })
 
-  ws.on('message', (data: WebSocket.RawData) => {
-    const raw = data.toString()
-
-    if (raw === 'PONG') return // heartbeat ack — ignore
+  ws.addEventListener('message', (event: MessageEvent) => {
+    const raw = String(event.data)
+    if (raw === 'PONG') return
+    if (Date.now() < readyAt) return // discard initial burst
 
     try {
       const parsed = JSON.parse(raw)
-      const events: unknown[] = Array.isArray(parsed) ? parsed : [parsed]
+      const messages: unknown[] = Array.isArray(parsed) ? parsed : [parsed]
 
-      for (const event of events) {
-        const e = event as Record<string, unknown>
-        if (e.event_type !== 'trade') continue
+      for (const msg of messages) {
+        const m = msg as Record<string, unknown>
+        if (!Array.isArray(m.price_changes)) continue
 
-        const timestamp = new Date().toISOString()
-        const wallet    = (e.maker ?? e.taker ?? 'unknown') as string
-        const market    = (e.market_id ?? e.asset_id ?? 'unknown') as string
-        const direction = (e.outcome ?? e.side ?? 'unknown') as string
-        const amount    = e.size as string ?? '0'
-        const price     = e.price as string ?? '0'
+        const market  = String(m.market ?? 'unknown')
+        const changes = m.price_changes as Array<Record<string, unknown>>
 
-        console.log(
-          `[${timestamp}]` +
-          `  wallet=${wallet}` +
-          `  market=${market}` +
-          `  side=${direction.toUpperCase()}` +
-          `  size=$${Number(amount).toLocaleString()}` +
-          `  price=${price}`
-        )
+        for (const change of changes) {
+          const size = Number(change.size ?? 0)
+          if (size === 0) continue
+
+          // Only process BUY side — SELL is always the mirror on the complementary token
+          if (String(change.side ?? '').toUpperCase() !== 'BUY') continue
+
+          const hash = String(change.hash ?? '')
+
+          // Deduplicate by hash before anything else
+          if (seenHashes.has(hash)) continue
+          seenHashes.add(hash)
+
+          const assetId = String(change.asset_id ?? '')
+          if (!lookupMarket(assetId)) continue
+
+          const trade = {
+            asset_id: assetId,
+            price:    String(change.price ?? '0'),
+            size:     String(size),
+            side:     String(change.side ?? ''),
+            hash,
+            best_bid: String(change.best_bid ?? '0'),
+            best_ask: String(change.best_ask ?? '0'),
+            market,
+          }
+
+          runGates(trade)
+        }
       }
-    } catch {
-      // non-JSON — ignore
-    }
+    } catch { /* non-JSON, ignore */ }
   })
 
-  ws.on('close', () => {
+  ws.addEventListener('close', () => {
     isConnecting = false
     ws = null
     if (pingInterval) { clearInterval(pingInterval); pingInterval = null }
@@ -100,9 +119,9 @@ async function connect() {
     setTimeout(connect, 5000)
   })
 
-  ws.on('error', (err) => {
-    console.error('[SlopeSurge] WebSocket error:', err.message)
-    ws?.terminate()
+  ws.addEventListener('error', () => {
+    console.error('[SlopeSurge] WebSocket error — will reconnect')
+    ws?.close()
   })
 }
 

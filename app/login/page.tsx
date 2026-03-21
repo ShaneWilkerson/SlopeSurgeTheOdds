@@ -13,15 +13,6 @@ const PAGE_BG = "#0f2a35";
 const CARD_BG = "#0a1a22";
 const ERROR = "#E24B4A";
 
-function Logo() {
-  return (
-    <span style={{ fontWeight: 900, letterSpacing: "-0.01em", lineHeight: 1 }}>
-      <span style={{ color: ICE }}>Slope</span>
-      <span style={{ color: ICE, opacity: 0.45 }}>Surge</span>
-    </span>
-  );
-}
-
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");

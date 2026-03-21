@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 const ICE = "#BAE6FD";
 const ICE_50 = "rgba(186, 230, 253, 0.5)";
 const ICE_10 = "rgba(186, 230, 253, 0.1)";
-const ICE_25 = "rgba(186, 230, 253, 0.25)";
 const CARD_BG = "#0a1a22";
 
 const navLinks = [

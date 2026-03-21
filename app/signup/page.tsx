@@ -9,19 +9,9 @@ import Navbar from "@/components/Navbar";
 const ICE = "#BAE6FD";
 const ICE_50 = "rgba(186, 230, 253, 0.5)";
 const ICE_10 = "rgba(186, 230, 253, 0.1)";
-const ICE_25 = "rgba(186, 230, 253, 0.25)";
 const PAGE_BG = "#0f2a35";
 const CARD_BG = "#0a1a22";
 const ERROR = "#E24B4A";
-
-function Logo() {
-  return (
-    <span style={{ fontWeight: 900, letterSpacing: "-0.01em", lineHeight: 1 }}>
-      <span style={{ color: ICE }}>Slope</span>
-      <span style={{ color: ICE, opacity: 0.45 }}>Surge</span>
-    </span>
-  );
-}
 
 export default function SignupPage() {
   const router = useRouter();
