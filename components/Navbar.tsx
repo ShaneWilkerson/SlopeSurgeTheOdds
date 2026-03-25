@@ -10,6 +10,7 @@ const CARD_BG = "#0a1a22";
 
 const navLinks = [
   { label: "Home", href: "/" },
+  { label: "Dashboard", href: "/dashboard" },
   { label: "How it works", href: "/#features" },
   { label: "Features", href: "/#features" },
   { label: "FAQ", href: "/#waitlist" },

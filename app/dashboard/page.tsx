@@ -5,12 +5,41 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 
-const ICE = "#BAE6FD";
-const ICE_50 = "rgba(186, 230, 253, 0.5)";
-const ICE_10 = "rgba(186, 230, 253, 0.1)";
-const ICE_25 = "rgba(186, 230, 253, 0.25)";
-const PAGE_BG = "#0f2a35";
-const CARD_BG = "#0a1a22";
+const ICE        = "#BAE6FD";
+const ICE_50     = "rgba(186, 230, 253, 0.5)";
+const ICE_10     = "rgba(186, 230, 253, 0.1)";
+const ICE_25     = "rgba(186, 230, 253, 0.25)";
+const PAGE_BG    = "#0f2a35";
+const CARD_BG    = "#0a1a22";
+const GREEN      = "#4ade80";
+const GREEN_10   = "rgba(74, 222, 128, 0.1)";
+const GREEN_25   = "rgba(74, 222, 128, 0.25)";
+
+interface Signal {
+  id:               number
+  created_at:       string
+  wallet_address:   string
+  market_title:     string
+  market_url:       string
+  market_liquidity: number
+  trade_size:       number
+  trade_price:      number
+  trade_side:       string
+  wallet_roi:       number | null
+  wallet_trades:    number | null
+}
+
+function timeAgo(iso: string): string {
+  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
+  if (diff < 60)   return `${diff}s ago`
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
+  return `${Math.floor(diff / 86400)}d ago`
+}
+
+function fmt(n: number, decimals = 0): string {
+  return n.toLocaleString(undefined, { maximumFractionDigits: decimals })
+}
 
 function Logo() {
   return (
@@ -21,39 +50,142 @@ function Logo() {
   );
 }
 
-function SkeletonCard() {
+function SignalCard({ signal, isNew }: { signal: Signal; isNew: boolean }) {
+  const short = `${signal.wallet_address.slice(0, 6)}...${signal.wallet_address.slice(-4)}`;
+  const pricePct = Math.round(signal.trade_price * 100);
+
   return (
     <div
       style={{
         backgroundColor: CARD_BG,
-        border: `1px solid ${ICE_10}`,
+        border: `1px solid ${isNew ? GREEN_25 : ICE_10}`,
         borderRadius: "12px",
+        transition: "border-color 2s ease",
       }}
-      className="p-6 w-full max-w-xl mx-auto"
+      className="p-5 w-full"
     >
-      {/* shimmer rows */}
-      <div className="flex items-center gap-3 mb-4">
-        <div
-          className="rounded-full animate-pulse"
-          style={{ width: 10, height: 10, backgroundColor: ICE_25, flexShrink: 0 }}
-        />
-        <div
-          className="rounded animate-pulse"
-          style={{ height: 10, width: "40%", backgroundColor: ICE_25 }}
-        />
-        <div
-          className="rounded animate-pulse ml-auto"
-          style={{ height: 10, width: "20%", backgroundColor: ICE_25 }}
-        />
+      {/* TOP ROW */}
+      <div className="flex items-start justify-between gap-4 mb-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Live dot */}
+          <div className="relative flex items-center justify-center flex-shrink-0" style={{ width: 10, height: 10 }}>
+            {isNew && (
+              <div
+                className="animate-ping absolute"
+                style={{ width: 10, height: 10, borderRadius: "50%", backgroundColor: GREEN, opacity: 0.4 }}
+              />
+            )}
+            <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: isNew ? GREEN : ICE_25, flexShrink: 0 }} />
+          </div>
+
+          {/* Side badge */}
+          <span
+            style={{
+              backgroundColor: GREEN_10,
+              color: GREEN,
+              borderRadius: "6px",
+              fontSize: 11,
+              fontWeight: 700,
+              padding: "2px 8px",
+              letterSpacing: "0.04em",
+            }}
+          >
+            {signal.trade_side}
+          </span>
+
+          {/* Price */}
+          <span style={{ color: ICE_50, fontSize: 12, fontWeight: 600 }}>
+            {pricePct}¢
+          </span>
+        </div>
+
+        <span style={{ color: ICE_50, fontSize: 12, flexShrink: 0 }}>
+          {timeAgo(signal.created_at)}
+        </span>
       </div>
-      <div className="flex flex-col gap-2 mb-5">
-        <div className="rounded animate-pulse" style={{ height: 10, width: "80%", backgroundColor: ICE_25 }} />
-        <div className="rounded animate-pulse" style={{ height: 10, width: "60%", backgroundColor: ICE_25 }} />
+
+      {/* MARKET TITLE */}
+      <p className="font-bold mb-3 leading-snug" style={{ color: ICE, fontSize: 15 }}>
+        {signal.market_title}
+      </p>
+
+      {/* STATS ROW */}
+      <div className="flex flex-wrap gap-4 mb-4">
+        <div>
+          <p style={{ color: ICE_50, fontSize: 11, fontWeight: 600, marginBottom: 2 }}>BET SIZE</p>
+          <p style={{ color: ICE, fontSize: 15, fontWeight: 800 }}>${fmt(signal.trade_size)}</p>
+        </div>
+        <div>
+          <p style={{ color: ICE_50, fontSize: 11, fontWeight: 600, marginBottom: 2 }}>LIQUIDITY</p>
+          <p style={{ color: ICE, fontSize: 15, fontWeight: 800 }}>${fmt(signal.market_liquidity)}</p>
+        </div>
+        {signal.wallet_roi !== null && (
+          <div>
+            <p style={{ color: ICE_50, fontSize: 11, fontWeight: 600, marginBottom: 2 }}>WALLET ROI</p>
+            <p style={{ color: GREEN, fontSize: 15, fontWeight: 800 }}>+{signal.wallet_roi.toFixed(1)}%</p>
+          </div>
+        )}
+        {signal.wallet_trades !== null && (
+          <div>
+            <p style={{ color: ICE_50, fontSize: 11, fontWeight: 600, marginBottom: 2 }}>TRADES</p>
+            <p style={{ color: ICE, fontSize: 15, fontWeight: 800 }}>{fmt(signal.wallet_trades)}</p>
+          </div>
+        )}
       </div>
-      <div className="flex gap-3">
-        <div className="rounded animate-pulse" style={{ height: 32, width: 100, backgroundColor: ICE_25 }} />
-        <div className="rounded animate-pulse" style={{ height: 32, width: 80, backgroundColor: ICE_25 }} />
+
+      {/* BOTTOM ROW */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <span
+          style={{
+            color: ICE_50,
+            fontSize: 12,
+            fontFamily: "monospace",
+            backgroundColor: ICE_10,
+            borderRadius: "6px",
+            padding: "3px 8px",
+          }}
+        >
+          {short}
+        </span>
+
+        <a
+          href={`https://polymarket.com/${signal.market_url}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            color: ICE,
+            fontSize: 12,
+            fontWeight: 700,
+            textDecoration: "none",
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+          }}
+          className="hover:opacity-70 transition-opacity"
+        >
+          View on Polymarket →
+        </a>
       </div>
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 gap-4">
+      <div className="relative flex items-center justify-center">
+        <div
+          className="animate-ping absolute"
+          style={{ width: 16, height: 16, borderRadius: "50%", backgroundColor: ICE, opacity: 0.3 }}
+        />
+        <div style={{ width: 10, height: 10, borderRadius: "50%", backgroundColor: ICE }} />
+      </div>
+      <p className="text-sm font-semibold" style={{ color: ICE_50 }}>
+        Scanning Polymarket for sharp activity...
+      </p>
+      <p className="text-xs text-center max-w-xs" style={{ color: ICE_25 }}>
+        Signals appear here when an approved wallet places a qualifying bet.
+      </p>
     </div>
   );
 }
@@ -61,19 +193,49 @@ function SkeletonCard() {
 export default function DashboardPage() {
   const router = useRouter();
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [signals, setSignals]         = useState<Signal[]>([]);
+  const [newIds, setNewIds]           = useState<Set<number>>(new Set());
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const prevIds     = useRef<Set<number>>(new Set());
 
+  // Auth check (disabled — open access for now)
   useEffect(() => {
     getSupabase().auth.getUser().then(({ data }) => {
-      if (!data.user) {
-        router.push("/login");
-      } else {
-        setUserEmail(data.user.email ?? null);
-      }
+      if (data.user) setUserEmail(data.user.email ?? null);
     });
-  }, [router]);
+  }, []);
 
+  // Poll signals every 10 seconds
+  useEffect(() => {
+    async function fetchSignals() {
+      const res = await fetch("/api/signals");
+      if (!res.ok) return;
+      const data: Signal[] = await res.json();
+
+      // Detect newly arrived signals
+      const incoming = new Set(data.map(s => s.id));
+      const fresh    = new Set<number>();
+      for (const id of incoming) {
+        if (!prevIds.current.has(id)) fresh.add(id);
+      }
+      prevIds.current = incoming;
+
+      if (fresh.size > 0) {
+        setNewIds(fresh);
+        // Clear "new" highlight after 5 seconds
+        setTimeout(() => setNewIds(new Set()), 5000);
+      }
+
+      setSignals(data);
+    }
+
+    fetchSignals();
+    const interval = setInterval(fetchSignals, 10_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Close dropdown on outside click
   useEffect(() => {
     function handleClick(e: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -89,33 +251,28 @@ export default function DashboardPage() {
     router.push("/login");
   }
 
-  const avatarLetter = userEmail ? userEmail[0].toUpperCase() : "?";
+  const avatarLetter  = userEmail ? userEmail[0].toUpperCase() : "?";
   const truncatedEmail = userEmail
     ? userEmail.length > 22 ? userEmail.slice(0, 22) + "…" : userEmail
     : "";
 
   return (
     <main style={{ backgroundColor: PAGE_BG, minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      {/* FIXED NAVBAR */}
+
+      {/* NAVBAR */}
       <nav
         style={{
           backgroundColor: CARD_BG,
           borderBottom: `1px solid ${ICE_10}`,
           position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
+          top: 0, left: 0, right: 0,
           zIndex: 50,
         }}
         className="px-6 py-3"
       >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-6">
-          {/* LEFT — Logo */}
-          <Link href="/dashboard">
-            <Logo />
-          </Link>
+          <Link href="/dashboard"><Logo /></Link>
 
-          {/* CENTER — Nav links */}
           <div className="hidden md:flex items-center gap-6">
             {["Feed", "Leaderboard", "Settings"].map(label => (
               <span
@@ -128,21 +285,15 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          {/* RIGHT — User + dropdown */}
           <div className="flex items-center gap-3 relative" ref={dropdownRef}>
-            <span className="text-sm hidden sm:block" style={{ color: ICE_50 }}>
-              {truncatedEmail}
-            </span>
-
-            {/* Avatar */}
+            <span className="text-sm hidden sm:block" style={{ color: ICE_50 }}>{truncatedEmail}</span>
             <button
               onClick={() => setDropdownOpen(prev => !prev)}
               style={{
                 backgroundColor: ICE_25,
                 border: `1px solid ${ICE_25}`,
                 borderRadius: "50%",
-                width: 34,
-                height: 34,
+                width: 34, height: 34,
                 color: ICE,
                 fontWeight: 700,
                 fontSize: 13,
@@ -156,7 +307,6 @@ export default function DashboardPage() {
               {avatarLetter}
             </button>
 
-            {/* Dropdown */}
             {dropdownOpen && (
               <div
                 style={{
@@ -200,53 +350,47 @@ export default function DashboardPage() {
         </div>
       </nav>
 
-      {/* MAIN CONTENT */}
-      <div className="flex-1 px-6 pt-28 pb-16 max-w-7xl mx-auto w-full">
-        <div className="mb-10">
-          <h1 className="text-2xl md:text-3xl font-black tracking-tight mb-1" style={{ color: ICE }}>
-            Signal Feed
-          </h1>
-          <p className="text-sm" style={{ color: ICE_50 }}>
-            Live signals from profitable Polymarket wallets
-          </p>
-        </div>
+      {/* CONTENT */}
+      <div className="flex-1 px-4 md:px-6 pt-28 pb-16 max-w-3xl mx-auto w-full">
 
-        {/* EMPTY STATE */}
-        <div className="flex flex-col items-center justify-center py-16 gap-8">
-          {/* Pulsing dot + scanning text */}
-          <div className="flex flex-col items-center gap-4">
-            <div className="relative flex items-center justify-center">
-              <div
-                className="animate-ping absolute"
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: "50%",
-                  backgroundColor: ICE,
-                  opacity: 0.3,
-                }}
-              />
-              <div
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: "50%",
-                  backgroundColor: ICE,
-                }}
-              />
-            </div>
-            <p className="text-sm font-semibold" style={{ color: ICE_50 }}>
-              Scanning Polymarket for sharp activity...
+        {/* HEADER */}
+        <div className="mb-8 flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-black tracking-tight mb-1" style={{ color: ICE }}>
+              Signal Feed
+            </h1>
+            <p className="text-sm" style={{ color: ICE_50 }}>
+              Live bets from verified profitable wallets
             </p>
           </div>
 
-          {/* Skeleton signal cards */}
-          <div className="w-full flex flex-col gap-4">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
+          {/* Live indicator */}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="relative flex items-center justify-center" style={{ width: 8, height: 8 }}>
+              <div
+                className="animate-ping absolute"
+                style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: GREEN, opacity: 0.5 }}
+              />
+              <div style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: GREEN }} />
+            </div>
+            <span style={{ color: GREEN, fontSize: 12, fontWeight: 700 }}>LIVE</span>
           </div>
         </div>
+
+        {/* SIGNAL LIST */}
+        {signals.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <div className="flex flex-col gap-4">
+            {signals.map(signal => (
+              <SignalCard
+                key={signal.id}
+                signal={signal}
+                isNew={newIds.has(signal.id)}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* FOOTER */}

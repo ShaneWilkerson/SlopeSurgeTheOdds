@@ -1,5 +1,5 @@
 // Uses Node.js 22+ built-in WebSocket — no npm package, no webpack issues
-import { initMarketCache, lookupMarket } from './market-cache'
+import { initMarketCache, lookupMarket, getAllTokenIds } from './market-cache'
 import { runGates } from './gates'
 
 const WS_URL = 'wss://ws-subscriptions-clob.polymarket.com/ws/market'
@@ -19,25 +19,11 @@ async function connect() {
 
   await initMarketCache()
 
-  const sportsRes = await fetch('https://gamma-api.polymarket.com/markets?tag_id=100639&active=true&closed=false&limit=500')
-  const sportsMarkets = await sportsRes.json() as Record<string, unknown>[]
-
-  const assetIds: string[] = []
-
-  for (const m of sportsMarkets) {
-    const raw = m.clobTokenIds
-    if (Array.isArray(raw)) {
-      assetIds.push(...raw.map(String).filter(Boolean))
-    } else if (typeof raw === 'string' && raw.length > 0) {
-      try {
-        const parsed = JSON.parse(raw) as string[]
-        assetIds.push(...parsed.map(String).filter(Boolean))
-      } catch { assetIds.push(raw) }
-    }
-  }
+  // Use token IDs already in the market cache — no redundant fetch needed
+  const assetIds = getAllTokenIds()
 
   if (assetIds.length === 0) {
-    console.error('[SlopeSurge] No token IDs — aborting')
+    console.error('[SlopeSurge] No token IDs in cache — aborting')
     isConnecting = false
     return
   }

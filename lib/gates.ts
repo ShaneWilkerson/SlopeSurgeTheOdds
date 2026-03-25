@@ -1,11 +1,18 @@
 // lib/gates.ts — Three hard gates. Every trade runs through these in order.
 
 import { lookupMarket, MarketInfo } from './market-cache'
+import { approvedWallets, candidateWallets } from './wallet-scorer'
+import { queuedFetch } from './request-queue'
+import { createClient } from '@supabase/supabase-js'
 
-// ── profile cache ─────────────────────────────────────────────────────────────
-// Cache wallet profiles for 5 minutes to avoid repeat lookups for active wallets
-interface CachedProfile { data: Record<string, unknown>; expiresAt: number }
-const profileCache = new Map<string, CachedProfile>()
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
+// ── hash → wallet cache ────────────────────────────────────────────────────────
+// Avoid re-fetching the same hash twice (same trade can arrive on YES + NO token)
+const hashToWallet = new Map<string, string>()
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -22,12 +29,6 @@ export interface Trade {
 
 export interface GateResult {
   walletAddress:   string
-  tradeCount:      number
-  sportsRoi:       number
-  totalRoi:        number
-  winRate:         number
-  avgTradeSize:    number
-  totalProfit:     number
   tradeSize:       number
   tradePrice:      number
   tradeSide:       string
@@ -44,50 +45,45 @@ export function runGates(trade: Trade): void {
   const market = lookupMarket(trade.asset_id)
   if (!market) return
 
-  console.log(`[GATE 1 PASS] ${market.title} — Sports`)
-
-  // Pre-filter: minimum trade size $10,000 USDC (size is in shares × price)
   const usdcValue = Number(trade.size) * Number(trade.price)
-  if (usdcValue < 10000) return
+  if (usdcValue < 5_000) return
 
-  // Pre-filter: minimum market liquidity $80,000
-  if (market.liquidity < 80_000) {
-    console.log(`[LIQUIDITY FAIL] ${market.title} — $${market.liquidity.toLocaleString()} liquidity, need $80k+`)
-    return
-  }
-  console.log(`[LIQUIDITY PASS] ${market.title} — $${market.liquidity.toLocaleString()} liquidity`)
+  const hoursToClose = (market.closeTime - Date.now()) / 3_600_000
+  if (hoursToClose < 0 || hoursToClose > 48) return
 
-  // Pre-filter: price must be between 0.15 and 0.75
-  const price = Number(trade.price)
-  if (price < 0.15 || price > 0.75) return
+  if (market.liquidity < 60_000) return
 
-  // Pre-filter: spread must be under 5%
-  const spread = Number(trade.best_ask) - Number(trade.best_bid)
-  if (spread > 0.05) return
+  console.log(`\n[PRE-FILTER PASSED] ${market.title}`)
+  console.log(`  BET SIZE   $${usdcValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}`)
+  console.log(`  CLOSE TIME ${hoursToClose.toFixed(1)}h away`)
+  console.log(`  LIQUIDITY  $${market.liquidity.toLocaleString(undefined, { maximumFractionDigits: 0 })}`)
+  console.log(`  → Resolving wallet...`)
 
-  // All pre-filters passed — run gates 2 + 3 async, no queue
-  runGates2and3(trade, market, usdcValue).catch(err =>
+  // All pre-filters passed — resolve wallet and check approved set
+  resolveAndCheck(trade, market, usdcValue).catch(err =>
     console.error('[GATES ERROR]', err)
   )
 }
 
 // ── Wallet lookup via Polymarket data API ─────────────────────────────────────
 
-async function getWalletFromHash(hash: string): Promise<string | null> {
+async function getWalletFromHash(hash: string, assetId: string): Promise<string | null> {
   try {
     const url = `https://data-api.polymarket.com/trades?hash=${hash}`
-    const res = await fetch(url)
+    const res = await queuedFetch(url)
     if (!res.ok) {
       console.log(`[WALLET FAIL] HTTP ${res.status} for hash ${hash}`)
       return null
     }
     const trades = await res.json() as Record<string, unknown>[]
-    const wallet = String(trades?.[0]?.proxyWallet ?? '')
+    // Match by asset_id — one block can contain many trades from different wallets
+    const match = trades.find(t => String(t.asset ?? '') === assetId) ?? trades[0]
+    const wallet = String(match?.proxyWallet ?? '')
     if (!wallet) {
       console.log(`[WALLET FAIL] No proxyWallet in response for hash ${hash}`)
       return null
     }
-    console.log(`[WALLET FOUND] ${wallet}`)
+    console.log(`[WALLET FOUND] ${wallet.slice(0, 10)}...`)
     return wallet
   } catch (err) {
     console.log(`[WALLET ERROR] hash=${hash} — ${err}`)
@@ -95,98 +91,64 @@ async function getWalletFromHash(hash: string): Promise<string | null> {
   }
 }
 
-// ── Gates 2 + 3 ───────────────────────────────────────────────────────────────
+// ── Resolve wallet + check approved set ──────────────────────────────────────
 
-async function runGates2and3(trade: Trade, market: MarketInfo, usdcValue: number): Promise<void> {
+async function resolveAndCheck(trade: Trade, market: MarketInfo, usdcValue: number): Promise<void> {
+  let walletAddress = hashToWallet.get(trade.hash) ?? ''
+  console.log(`[HASH] ${trade.hash.slice(0, 16)}... cached=${!!hashToWallet.get(trade.hash)}`)
+  if (!walletAddress) {
+    const found = await getWalletFromHash(trade.hash, trade.asset_id)
+    if (!found) return
+    walletAddress = found
+    hashToWallet.set(trade.hash, walletAddress)
+  }
 
-  // ── Wallet lookup via Polymarket data API ────────────────────────────────────
-  const walletAddress = await getWalletFromHash(trade.hash)
-  if (!walletAddress) return
+  // Gate 2+3: check pre-computed approved set (O(1), no API calls)
+  if (approvedWallets.has(walletAddress)) {
+    console.log(`\n🚨 [SMART MONEY] ${walletAddress} — ${market.title} — $${usdcValue.toLocaleString(undefined, { maximumFractionDigits: 0 })} USDC\n`)
 
-  // ── Gate 2 + 3: Wallet profile ──────────────────────────────────────────────
-  let tradeCount       = 0
-  let sportsRoi        = 0
-  let totalRoi         = 0
-  let winRate          = 0
-  let avgTradeSize     = 0
-  let totalProfit      = 0
-  let sportsTradeCount = 0
-
-  try {
-    let p: Record<string, unknown> = {}
-    const cached = profileCache.get(walletAddress)
-
-    if (cached && cached.expiresAt > Date.now()) {
-      p = cached.data
-    } else {
-      const profileUrl = `https://data-api.polymarket.com/profiles?address=${walletAddress}`
-      const profileRes = await fetch(profileUrl)
-      if (profileRes.status === 404) {
-        console.log(`[GATE 2 FAIL] ${walletAddress} — no profile found`)
-        return
-      }
-      if (!profileRes.ok) throw new Error(`HTTP ${profileRes.status} from ${profileUrl}`)
-      const profileRaw = await profileRes.json()
-      console.log('[PROFILE RAW]', JSON.stringify(profileRaw).slice(0, 600))
-      const profiles = Array.isArray(profileRaw)
-        ? profileRaw as Record<string, unknown>[]
-        : [profileRaw as Record<string, unknown>]
-      p = profiles[0] ?? {}
-      profileCache.set(walletAddress, { data: p, expiresAt: Date.now() + 5 * 60_000 })
+    const result: GateResult = {
+      walletAddress,
+      tradeSize:       usdcValue,
+      tradePrice:      Number(trade.price),
+      tradeSide:       trade.side,
+      marketId:        market.conditionId,
+      marketTitle:     market.title,
+      marketUrl:       market.url,
+      marketLiquidity: market.liquidity,
     }
 
-    tradeCount       = Number(p.tradesCount ?? p.trade_count ?? p.numTrades ?? p.totalTrades ?? 0)
-    totalRoi         = Number(p.roi ?? p.totalRoi ?? p.total_roi ?? 0)
-    sportsRoi        = Number(p.sportsRoi ?? p.sports_roi ?? 0)
-    winRate          = Number(p.winRate ?? p.win_rate ?? 0)
-    avgTradeSize     = Number(p.avgTradeSize ?? p.avg_trade_size ?? 0)
-    totalProfit      = Number(p.profit ?? p.totalProfit ?? p.pnl ?? p.total_profit ?? 0)
-    sportsTradeCount = Number(p.sportsTradesCount ?? p.sports_trades ?? 0)
+    console.log('[GATE RESULT]', JSON.stringify(result, null, 2))
 
-    if (Math.abs(totalRoi)  <= 1) totalRoi  *= 100
-    if (Math.abs(sportsRoi) <= 1) sportsRoi *= 100
+    // Fetch wallet stats from DB for display
+    const { data: walletRow } = await supabase
+      .from('smart_wallets')
+      .select('total_roi, trade_count')
+      .eq('address', walletAddress)
+      .single()
 
-  } catch (err) {
-    console.error(`[PROFILE ERROR] wallet=${walletAddress} — ${err}`)
+    // Write signal to Supabase
+    const { error: insertErr } = await supabase.from('signals').insert({
+      wallet_address:   result.walletAddress,
+      market_id:        result.marketId,
+      market_title:     result.marketTitle,
+      market_url:       result.marketUrl,
+      market_liquidity: result.marketLiquidity,
+      trade_size:       result.tradeSize,
+      trade_price:      result.tradePrice,
+      trade_side:       result.tradeSide,
+      wallet_roi:       walletRow?.total_roi ?? null,
+      wallet_trades:    walletRow?.trade_count ?? null,
+    })
+    if (insertErr) console.error('[GATES] Failed to insert signal:', insertErr.message)
+    else console.log('[GATES] Signal written to DB')
+
     return
   }
 
-  // Gate 2 — minimum 1,000 total trades
-  if (tradeCount < 1000) {
-    console.log(`[GATE 2 FAIL] ${walletAddress} — ${tradeCount} trades, need 1,000+`)
-    return
+  // Unknown wallet — queue for batch scoring, drop this trade
+  if (!candidateWallets.has(walletAddress)) {
+    candidateWallets.add(walletAddress)
+    console.log(`[CANDIDATE] ${walletAddress} queued for scoring (${candidateWallets.size} pending)`)
   }
-  console.log(`[GATE 2 PASS] ${walletAddress} — ${tradeCount} trades`)
-
-  // Gate 3 — minimum 4% sports ROI (fallback to total ROI if < 500 sports trades)
-  const roiToCheck = sportsTradeCount >= 500 ? sportsRoi : totalRoi
-  const roiLabel   = sportsTradeCount >= 500 ? 'Sports' : 'Total'
-
-  if (roiToCheck < 4) {
-    console.log(`[GATE 3 FAIL] ${walletAddress} — ${roiLabel} ROI: ${roiToCheck.toFixed(2)}%, need 4%+`)
-    return
-  }
-  console.log(`[GATE 3 PASS] ${walletAddress} — ${roiLabel} ROI: ${roiToCheck.toFixed(2)}%`)
-
-  // ── All gates passed ────────────────────────────────────────────────────────
-  console.log(`\n🚨 [ALL GATES PASSED] ${walletAddress} — ${market.title} — $${usdcValue.toLocaleString()} USDC — ${roiLabel} ROI: ${roiToCheck.toFixed(2)}%\n`)
-
-  const result: GateResult = {
-    walletAddress,
-    tradeCount,
-    sportsRoi,
-    totalRoi,
-    winRate,
-    avgTradeSize,
-    totalProfit,
-    tradeSize:       usdcValue,
-    tradePrice:      Number(trade.price),
-    tradeSide:       trade.side,
-    marketId:        market.conditionId,
-    marketTitle:     market.title,
-    marketUrl:       market.url,
-    marketLiquidity: market.liquidity,
-  }
-
-  console.log('[GATE RESULT]', JSON.stringify(result, null, 2))
 }
