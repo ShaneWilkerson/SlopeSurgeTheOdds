@@ -9,11 +9,11 @@ const ICE_10 = "rgba(186, 230, 253, 0.1)";
 const CARD_BG = "#0a1a22";
 
 const navLinks = [
-  { label: "Home", href: "/" },
-  { label: "Dashboard", href: "/dashboard" },
+  { label: "Home",        href: "/" },
+  { label: "Feed",        href: "/dashboard" },
+  { label: "Leaderboard", href: "/leaderboard" },
   { label: "How it works", href: "/#features" },
-  { label: "Features", href: "/#features" },
-  { label: "FAQ", href: "/#waitlist" },
+  { label: "FAQ",         href: "/#waitlist" },
 ];
 
 export function Logo() {

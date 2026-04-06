@@ -4,55 +4,55 @@ import { useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
 
-const ICE = "#BAE6FD";
-const ICE_50 = "rgba(186, 230, 253, 0.5)";
-const ICE_10 = "rgba(186, 230, 253, 0.1)";
-const ICE_25 = "rgba(186, 230, 253, 0.25)";
-const PAGE_BG = "#0f2a35";
-const CARD_BG = "#0a1a22";
+const ICE = "#ffffff";
+const ICE_50 = "rgba(255, 255, 255, 0.5)";
+const ICE_10 = "rgba(255, 255, 255, 0.07)";
+const ICE_25 = "rgba(255, 255, 255, 0.15)";
+const PAGE_BG = "#0b0f19";
+const CARD_BG = "#111827";
+const TEAL = "#00c9a7";
+const TEAL_10 = "rgba(0, 201, 167, 0.1)";
 
 const features = [
   {
     icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={ICE} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <polyline points="12 6 12 12 16 14" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
       </svg>
     ),
-    title: "Real-time signal detection",
+    title: "Spot the discrepancy instantly",
     description:
-      "We track the wallets of long-term profitable Polymarket accounts and alert you the moment they make a move — in seconds.",
+      "We compare props across DFS sportsbooks against the wider market in real time. When a line is significantly off from the consensus, you see it the moment it appears.",
   },
   {
     icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={ICE} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-      </svg>
-    ),
-    title: "One-click copy trading",
-    description:
-      "See a signal, click once. SlopeSurge takes you directly to the market on Polymarket with your bet amount pre-filled. No fumbling, no delay.",
-  },
-  {
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={ICE} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="12" y1="1" x2="12" y2="23" />
-        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-      </svg>
-    ),
-    title: "Smart bankroll sizing",
-    description:
-      "Enter your bankroll once. We calculate the suggested bet size for every signal automatically so you never have to do the math.",
-  },
-  {
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={ICE} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
       </svg>
     ),
-    title: "Follow the sharp money",
+    title: "Real-time odds feed",
     description:
-      "Stop guessing. Start following the accounts that have a proven track record of being right.",
+      "Lines move fast. Our feed updates continuously so you always see the live gap between the outlier book and the market consensus — never stale data when it counts.",
+  },
+  {
+    icon: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 20V10M12 20V4M6 20v-6" />
+      </svg>
+    ),
+    title: "Edge percentage ranking",
+    description:
+      "Every discrepancy is ranked by how much edge you're getting. The bigger the gap from consensus, the higher it ranks — we do the math so you don't have to.",
+  },
+  {
+    icon: (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>
+      </svg>
+    ),
+    title: "All sports, all props",
+    description:
+      "NFL, NBA, MLB, NHL and more. Player props, game props, live lines — if any book has a line that beats the market, it surfaces here.",
   },
 ];
 
@@ -66,8 +66,18 @@ function Logo({ large = false }: { large?: boolean }) {
         display: "inline-block",
       }}
     >
-      <span style={{ color: ICE }}>Slope</span>
-      <span style={{ color: ICE, opacity: 0.45 }}>Surge</span>
+      <span style={{
+        background: "linear-gradient(to right, #00c9a7, #00b4d8)",
+        WebkitBackgroundClip: "text",
+        WebkitTextFillColor: "transparent",
+        backgroundClip: "text",
+      }}>Slope</span>
+      <span style={{
+        background: "linear-gradient(to right, #00b4d8, #ffffff)",
+        WebkitBackgroundClip: "text",
+        WebkitTextFillColor: "transparent",
+        backgroundClip: "text",
+      }}>Surge</span>
     </span>
   );
 }
@@ -117,23 +127,23 @@ export default function Home() {
           className="text-xl md:text-2xl font-semibold mb-4 tracking-wide"
           style={{ color: ICE }}
         >
-          Ride the slope. Own the surge.
+          Find value in the market using math.
         </p>
 
         <p
           className="text-base md:text-lg max-w-2xl mx-auto mb-10 leading-relaxed"
           style={{ color: ICE_50 }}
         >
-          SlopeSurge monitors Polymarket in real time and surfaces bets being
-          placed by historically profitable accounts. When a sharp wallet moves,
-          you see it in seconds — and copy it in one click.
+          SlopeSurge scans DFS sportsbooks against the wider market in real
+          time — surfacing props where one book has meaningfully better odds
+          than the consensus. Spot the gap, bet it before it closes.
         </p>
 
         <a
           href="#waitlist"
           style={{
-            backgroundColor: ICE,
-            color: CARD_BG,
+            background: "linear-gradient(to right, #00c9a7, #00b4d8)",
+            color: PAGE_BG,
             borderRadius: "8px",
           }}
           className="inline-block px-8 py-4 font-bold text-base transition-opacity hover:opacity-85"
@@ -148,7 +158,7 @@ export default function Home() {
           className="text-center text-2xl md:text-3xl font-bold mb-14 tracking-tight"
           style={{ color: ICE }}
         >
-          Built for speed. Designed for the edge.
+          Better odds exist. We find them for you.
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -162,7 +172,7 @@ export default function Home() {
               }}
               className="p-8"
             >
-              <div className="mb-4">{f.icon}</div>
+              <div className="mb-4 inline-flex p-2 rounded-lg" style={{ backgroundColor: TEAL_10 }}>{f.icon}</div>
               <h3 className="text-lg font-bold mb-2" style={{ color: ICE }}>
                 {f.title}
               </h3>
@@ -194,8 +204,8 @@ export default function Home() {
             Get early access
           </h2>
           <p className="text-sm mb-8" style={{ color: ICE_50 }}>
-            We&apos;re onboarding a limited number of users. Drop your email and
-            we&apos;ll reach out when your spot is ready.
+            We&apos;re onboarding a limited number of bettors. Drop your email
+            and we&apos;ll reach out when your spot is ready.
           </p>
 
           {status === "success" ? (
@@ -236,8 +246,8 @@ export default function Home() {
                 type="submit"
                 disabled={status === "loading"}
                 style={{
-                  backgroundColor: ICE,
-                  color: CARD_BG,
+                  background: "linear-gradient(to right, #00c9a7, #00b4d8)",
+                  color: PAGE_BG,
                   borderRadius: "8px",
                   opacity: status === "loading" ? 0.7 : 1,
                   cursor: status === "loading" ? "not-allowed" : "pointer",

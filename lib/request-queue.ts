@@ -2,8 +2,8 @@
 // Simple rate limiter for Polymarket data API calls.
 // Enforces a minimum gap between requests and caps concurrent in-flight calls.
 
-const MIN_GAP_MS   = 500   // minimum ms between requests
-const MAX_INFLIGHT = 2     // max concurrent requests at once
+const MIN_GAP_MS   = 1200  // minimum ms between requests
+const MAX_INFLIGHT = 1     // max concurrent requests at once
 
 let lastSent    = 0
 let inFlight    = 0

@@ -1,8 +1,8 @@
 // lib/gates.ts — Three hard gates. Every trade runs through these in order.
 
 import { lookupMarket, MarketInfo } from './market-cache'
-import { approvedWallets, candidateWallets } from './wallet-scorer'
-import { queuedFetch } from './request-queue'
+import { approvedWallets, candidateWallets, rejectedWallets } from './wallet-scorer'
+import { queuedFetch, queueLength } from './request-queue'
 import { createClient } from '@supabase/supabase-js'
 
 const supabase = createClient(
@@ -40,26 +40,27 @@ export interface GateResult {
 
 // ── Gate 1 (sync, free) ───────────────────────────────────────────────────────
 
+// ── Unique wallet tracker ─────────────────────────────────────────────────────
+const uniqueWallets = new Set<string>()
+let tradesSeen = 0
+setInterval(() => {
+  if (tradesSeen > 0)
+    console.log(`[TRACKER] ${tradesSeen} sports trades seen — ${uniqueWallets.size} unique wallets resolved — ${queueLength()} in queue`)
+}, 30_000)
+
 export function runGates(trade: Trade): void {
-  // Gate 1 — pure memory lookup, zero REST calls, Sports only
+  // Sports only — no other filters
   const market = lookupMarket(trade.asset_id)
   if (!market) return
 
+  if (market.liquidity < 50_000) return  // min $50k market liquidity
+
   const usdcValue = Number(trade.size) * Number(trade.price)
-  if (usdcValue < 5_000) return
+  if (usdcValue < 10_000) return  // min $10k trade size
 
-  const hoursToClose = (market.closeTime - Date.now()) / 3_600_000
-  if (hoursToClose < 0 || hoursToClose > 48) return
+  tradesSeen++
 
-  if (market.liquidity < 60_000) return
-
-  console.log(`\n[PRE-FILTER PASSED] ${market.title}`)
-  console.log(`  BET SIZE   $${usdcValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}`)
-  console.log(`  CLOSE TIME ${hoursToClose.toFixed(1)}h away`)
-  console.log(`  LIQUIDITY  $${market.liquidity.toLocaleString(undefined, { maximumFractionDigits: 0 })}`)
-  console.log(`  → Resolving wallet...`)
-
-  // All pre-filters passed — resolve wallet and check approved set
+  // Resolve wallet and track unique bettors
   resolveAndCheck(trade, market, usdcValue).catch(err =>
     console.error('[GATES ERROR]', err)
   )
@@ -83,7 +84,9 @@ async function getWalletFromHash(hash: string, assetId: string): Promise<string 
       console.log(`[WALLET FAIL] No proxyWallet in response for hash ${hash}`)
       return null
     }
-    console.log(`[WALLET FOUND] ${wallet.slice(0, 10)}...`)
+    const isNew = !uniqueWallets.has(wallet)
+    uniqueWallets.add(wallet)
+    console.log(`[WALLET FOUND] ${wallet.slice(0, 10)}... ${isNew ? `(NEW — ${uniqueWallets.size} unique total)` : ''}`)
     return wallet
   } catch (err) {
     console.log(`[WALLET ERROR] hash=${hash} — ${err}`)
@@ -95,7 +98,6 @@ async function getWalletFromHash(hash: string, assetId: string): Promise<string 
 
 async function resolveAndCheck(trade: Trade, market: MarketInfo, usdcValue: number): Promise<void> {
   let walletAddress = hashToWallet.get(trade.hash) ?? ''
-  console.log(`[HASH] ${trade.hash.slice(0, 16)}... cached=${!!hashToWallet.get(trade.hash)}`)
   if (!walletAddress) {
     const found = await getWalletFromHash(trade.hash, trade.asset_id)
     if (!found) return
@@ -147,7 +149,7 @@ async function resolveAndCheck(trade: Trade, market: MarketInfo, usdcValue: numb
   }
 
   // Unknown wallet — queue for batch scoring, drop this trade
-  if (!candidateWallets.has(walletAddress)) {
+  if (!rejectedWallets.has(walletAddress) && !candidateWallets.has(walletAddress)) {
     candidateWallets.add(walletAddress)
     console.log(`[CANDIDATE] ${walletAddress} queued for scoring (${candidateWallets.size} pending)`)
   }

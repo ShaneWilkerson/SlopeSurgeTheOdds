@@ -197,8 +197,6 @@ export default function DashboardPage() {
   const [newIds, setNewIds]           = useState<Set<number>>(new Set());
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const prevIds     = useRef<Set<number>>(new Set());
-
   // Auth check (disabled — open access for now)
   useEffect(() => {
     getSupabase().auth.getUser().then(({ data }) => {
@@ -206,33 +204,29 @@ export default function DashboardPage() {
     });
   }, []);
 
-  // Poll signals every 10 seconds
+  // Load existing signals + subscribe to new ones via Realtime
   useEffect(() => {
-    async function fetchSignals() {
-      const res = await fetch("/api/signals");
-      if (!res.ok) return;
-      const data: Signal[] = await res.json();
+    // Initial load
+    fetch("/api/signals")
+      .then(r => r.ok ? r.json() : [])
+      .then((data: Signal[]) => setSignals(data));
 
-      // Detect newly arrived signals
-      const incoming = new Set(data.map(s => s.id));
-      const fresh    = new Set<number>();
-      for (const id of incoming) {
-        if (!prevIds.current.has(id)) fresh.add(id);
-      }
-      prevIds.current = incoming;
+    // Realtime subscription — fires instantly on INSERT
+    const channel = getSupabase()
+      .channel("signals-feed")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "signals" },
+        (payload) => {
+          const incoming = payload.new as Signal;
+          setSignals(prev => [incoming, ...prev].slice(0, 50));
+          setNewIds(new Set([incoming.id]));
+          setTimeout(() => setNewIds(new Set()), 5000);
+        }
+      )
+      .subscribe();
 
-      if (fresh.size > 0) {
-        setNewIds(fresh);
-        // Clear "new" highlight after 5 seconds
-        setTimeout(() => setNewIds(new Set()), 5000);
-      }
-
-      setSignals(data);
-    }
-
-    fetchSignals();
-    const interval = setInterval(fetchSignals, 10_000);
-    return () => clearInterval(interval);
+    return () => { getSupabase().removeChannel(channel); };
   }, []);
 
   // Close dropdown on outside click
@@ -274,14 +268,18 @@ export default function DashboardPage() {
           <Link href="/dashboard"><Logo /></Link>
 
           <div className="hidden md:flex items-center gap-6">
-            {["Feed", "Leaderboard", "Settings"].map(label => (
-              <span
+            {[
+              { label: "Feed",        href: "/dashboard" },
+              { label: "Leaderboard", href: "/leaderboard" },
+            ].map(({ label, href }) => (
+              <Link
                 key={label}
-                className="text-sm font-semibold cursor-pointer transition-opacity hover:opacity-75"
-                style={{ color: label === "Feed" ? ICE : ICE_50 }}
+                href={href}
+                className="text-sm font-semibold transition-opacity hover:opacity-75"
+                style={{ color: label === "Feed" ? ICE : ICE_50, textDecoration: "none" }}
               >
                 {label}
-              </span>
+              </Link>
             ))}
           </div>
 
