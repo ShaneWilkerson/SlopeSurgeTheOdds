@@ -11,50 +11,7 @@ const ICE_25 = "rgba(255, 255, 255, 0.15)";
 const PAGE_BG = "#0b0f19";
 const CARD_BG = "#111827";
 const TEAL = "#00c9a7";
-const TEAL_10 = "rgba(0, 201, 167, 0.1)";
 
-const features = [
-  {
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-      </svg>
-    ),
-    title: "Spot the discrepancy instantly",
-    description:
-      "We compare props across DFS sportsbooks against the wider market in real time. When a line is significantly off from the consensus, you see it the moment it appears.",
-  },
-  {
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-      </svg>
-    ),
-    title: "Real-time odds feed",
-    description:
-      "Lines move fast. Our feed updates continuously so you always see the live gap between the outlier book and the market consensus — never stale data when it counts.",
-  },
-  {
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 20V10M12 20V4M6 20v-6" />
-      </svg>
-    ),
-    title: "Edge percentage ranking",
-    description:
-      "Every discrepancy is ranked by how much edge you're getting. The bigger the gap from consensus, the higher it ranks — we do the math so you don't have to.",
-  },
-  {
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>
-      </svg>
-    ),
-    title: "All sports, all props",
-    description:
-      "NFL, NBA, MLB, NHL and more. Player props, game props, live lines — if any book has a line that beats the market, it surfaces here.",
-  },
-];
 
 function Logo({ large = false }: { large?: boolean }) {
   return (
@@ -134,9 +91,7 @@ export default function Home() {
           className="text-base md:text-lg max-w-2xl mx-auto mb-10 leading-relaxed"
           style={{ color: ICE_50 }}
         >
-          SlopeSurge scans DFS sportsbooks against the wider market in real
-          time — surfacing props where one book has meaningfully better odds
-          than the consensus. Spot the gap, bet it before it closes.
+          SlopeSurge scans DFS sportsbooks for value in real time, surfacing props where one book has better odds than the rest. Spot the gap, bet it before it closes.
         </p>
 
         <a
@@ -153,34 +108,83 @@ export default function Home() {
       </section>
 
       {/* FEATURES */}
-      <section className="px-6 py-20 max-w-6xl mx-auto">
+      <section className="px-6 py-24 max-w-5xl mx-auto">
         <h2
-          className="text-center text-2xl md:text-3xl font-bold mb-14 tracking-tight"
+          className="text-center text-3xl md:text-4xl font-black mb-20 tracking-tight"
           style={{ color: ICE }}
         >
           Better odds exist. We find them for you.
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {features.map((f) => (
-            <div
-              key={f.title}
-              style={{
-                backgroundColor: CARD_BG,
-                border: `1px solid ${ICE_10}`,
-                borderRadius: "12px",
-              }}
-              className="p-8"
-            >
-              <div className="mb-4 inline-flex p-2 rounded-lg" style={{ backgroundColor: TEAL_10 }}>{f.icon}</div>
-              <h3 className="text-lg font-bold mb-2" style={{ color: ICE }}>
-                {f.title}
-              </h3>
-              <p className="text-sm leading-relaxed" style={{ color: ICE_50 }}>
-                {f.description}
+        <div className="flex flex-col gap-28">
+
+          {/* Row 1 — BoostBoard — text left, icon right */}
+          <div className="flex flex-col md:flex-row items-start gap-36">
+            <div className="flex-1">
+              <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Alt Optimizer</p>
+              <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>BoostBoard</h3>
+              <p className="text-base leading-relaxed" style={{ color: ICE_50 }}>
+                Enjoy Betr boosted slips? Our tool spots all discrepancies for alternate lines across DFS apps.
               </p>
             </div>
-          ))}
+            <div className="flex-1 flex justify-center items-start">
+              <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px" }} className="p-12 flex items-center justify-center w-full">
+                <img src="/boostboard-rocket.png" alt="BoostBoard" style={{ width: 80, height: 80, objectFit: "contain", transform: "scale(3.6)" }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Row 2 — icon left, text right */}
+          <div className="flex flex-col md:flex-row-reverse items-start gap-36">
+            <div className="flex-1">
+              <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Spot the edge</p>
+              <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Spot the discrepancy instantly</h3>
+              <p className="text-base leading-relaxed" style={{ color: ICE_50 }}>
+                Compare props across DFS apps against the rest of the market.
+              </p>
+            </div>
+            <div className="flex-1 flex justify-center items-start">
+              <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px" }} className="p-12 flex items-center justify-center w-full">
+                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  <defs>
+                    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#00c9a7"/>
+                      <stop offset="100%" stopColor="#00b4d8"/>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="11" cy="11" r="8" stroke="url(#g1)" strokeWidth="2.5"/>
+                  <line x1="18.5" y1="18.5" x2="21.5" y2="21.5" stroke="url(#g1)" strokeWidth="2.5"/>
+                  <line x1="7.5" y1="11" x2="14.5" y2="11" stroke="url(#g1)" strokeWidth="2"/>
+                  <line x1="11" y1="7.5" x2="11" y2="14.5" stroke="url(#g1)" strokeWidth="2"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3 — text left, icon right */}
+          <div className="flex flex-col md:flex-row items-start gap-36">
+            <div className="flex-1">
+              <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Always live</p>
+              <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Real-time odds feed</h3>
+              <p className="text-base leading-relaxed" style={{ color: ICE_50 }}>
+                Lines move fast -- our feed updates continuously so you don't miss out on value.
+              </p>
+            </div>
+            <div className="flex-1 flex justify-center items-start">
+              <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px" }} className="p-12 flex items-center justify-center w-full">
+                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  <defs>
+                    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#00c9a7"/>
+                      <stop offset="100%" stopColor="#00b4d8"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="url(#g2)" strokeWidth="2" fill="url(#g2)" fillOpacity="0.25"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
         </div>
       </section>
 
