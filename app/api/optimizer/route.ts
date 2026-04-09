@@ -8,6 +8,7 @@ import {
   SHARP_BOOKS,
   ALT_LINE_WEIGHT,
   DFS_BOOKS,
+  MARKET_EQUIVALENTS,
   type RawOdd,
   type SharpBookOdds,
   type OptimizedProp,
@@ -94,53 +95,71 @@ export async function GET(req: NextRequest) {
         // Also track the sharp main line for reference
         let sharpMainLine: number | null = null;
 
+        // Equivalent markets to also check if no exact market match
+        const equivalents = (MARKET_EQUIVALENTS[marketKey] ?? [])
+          .filter((e) => !e.lineCondition || e.lineCondition(dfsLine))
+          .map((e) => e.market);
+
         for (const { bookKey: bk, bookLabel: bl, weight, odds } of sharpByBook) {
-          // Find any entry for this player + market
-          const playerOdds = odds.filter(
-            (o) =>
-              o.normalized_selection === playerKey &&
-              o.market_id === marketKey
+          const primaryOdds = odds.filter(
+            (o) => o.normalized_selection === playerKey && o.market_id === marketKey
           );
 
-          if (playerOdds.length === 0) {
-            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false });
-            continue;
+          // Check primary market for exact line match first
+          const atLineOver  = primaryOdds.find((o) => o.points === dfsLine && o.selection_line === "over");
+          const atLineUnder = primaryOdds.find((o) => o.points === dfsLine && o.selection_line === "under");
+
+          // If no exact line match on primary market, try equivalent markets at the same line
+          let eqLineOver:  typeof atLineOver  = undefined;
+          let eqLineUnder: typeof atLineUnder = undefined;
+          let usingEquivalent = false;
+
+          if (!atLineOver && !atLineUnder && equivalents.length > 0) {
+            for (const eqMarket of equivalents) {
+              const eqOdds = odds.filter(
+                (o) => o.normalized_selection === playerKey && o.market_id === eqMarket
+              );
+              eqLineOver  = eqOdds.find((o) => o.points === dfsLine && o.selection_line === "over");
+              eqLineUnder = eqOdds.find((o) => o.points === dfsLine && o.selection_line === "under");
+              if (eqLineOver || eqLineUnder) {
+                usingEquivalent = true;
+                break;
+              }
+            }
           }
 
-          // Record the main sharp line for reference
-          const mainEntry = playerOdds.find((o) => o.is_main);
-          if (mainEntry && sharpMainLine === null) {
-            sharpMainLine = mainEntry.points;
-          }
+          const useOver  = atLineOver  ?? eqLineOver;
+          const useUnder = atLineUnder ?? eqLineUnder;
 
-          // Find over and under at the DFS line specifically
-          const atLineOver  = playerOdds.find((o) => o.points === dfsLine && o.selection_line === "over");
-          const atLineUnder = playerOdds.find((o) => o.points === dfsLine && o.selection_line === "under");
+          // Main line fallback (for reference display when no line match anywhere)
+          const allPlayerOdds = primaryOdds.length > 0 ? primaryOdds : [];
+          const mainOver  = allPlayerOdds.find((o) => o.is_main && o.selection_line === "over");
+          const mainUnder = allPlayerOdds.find((o) => o.is_main && o.selection_line === "under");
+          const mainLine  = mainOver?.points ?? mainUnder?.points ?? null;
+          if (mainLine != null && sharpMainLine === null) sharpMainLine = mainLine;
 
-          // If neither side at this exact line, this book has no usable odds for display
-          if (!atLineOver && !atLineUnder) {
-            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false });
-            continue;
-          }
-
-          const isMain = (atLineOver?.is_main ?? false) || (atLineUnder?.is_main ?? false);
-
-          sharpBookOdds.push({
-            bookKey:   bk,
-            bookLabel: bl,
-            overOdds:  atLineOver?.price  ?? null,
-            underOdds: atLineUnder?.price ?? null,
-            isMain,
-          });
-
-          // Contribute to consensus only if we have BOTH sides
-          if (atLineOver && atLineUnder) {
-            const effectiveWeight = weight * (isMain ? 1.0 : ALT_LINE_WEIGHT);
-            consensusEntries.push({
-              overOdds:  atLineOver.price,
-              underOdds: atLineUnder.price,
-              weight:    effectiveWeight,
+          if (useOver || useUnder) {
+            const isMain = (useOver?.is_main ?? false) || (useUnder?.is_main ?? false);
+            sharpBookOdds.push({
+              bookKey: bk, bookLabel: bl,
+              overOdds:  useOver?.price  ?? null,
+              underOdds: useUnder?.price ?? null,
+              isMain, actualLine: dfsLine, exactMatch: !usingEquivalent,
             });
+            if (useOver && useUnder) {
+              const effectiveWeight = weight * (isMain ? 1.0 : ALT_LINE_WEIGHT) * (usingEquivalent ? ALT_LINE_WEIGHT : 1.0);
+              consensusEntries.push({ overOdds: useOver.price, underOdds: useUnder.price, weight: effectiveWeight });
+            }
+          } else if (mainOver || mainUnder) {
+            // No exact line match anywhere — show primary market's main line as reference
+            sharpBookOdds.push({
+              bookKey: bk, bookLabel: bl,
+              overOdds:  mainOver?.price  ?? null,
+              underOdds: mainUnder?.price ?? null,
+              isMain: true, actualLine: mainLine, exactMatch: false,
+            });
+          } else {
+            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false, actualLine: null, exactMatch: false });
           }
         }
 

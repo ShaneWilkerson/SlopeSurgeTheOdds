@@ -65,11 +65,15 @@ export interface Fixture {
 }
 
 export interface SharpBookOdds {
-  bookKey:   string;
-  bookLabel: string;
-  overOdds:  number | null;
-  underOdds: number | null;
-  isMain:    boolean;
+  bookKey:    string;
+  bookLabel:  string;
+  overOdds:   number | null;
+  underOdds:  number | null;
+  isMain:     boolean;
+  /** Line these odds are actually at — may differ from the Betr line (fallback) */
+  actualLine: number | null;
+  /** True if actualLine matches the Betr line exactly */
+  exactMatch: boolean;
 }
 
 export interface DfsProp {
@@ -103,8 +107,9 @@ export interface BoostProp {
   betrImplied:   number;           // raw implied prob from Betr's odds
   consensusProb: number | null;    // weighted sharp consensus for the over
   edge:          number | null;    // consensusProb - betrImplied
-  sharpBooks:    SharpBookOdds[];  // per-book odds at this line
-  sharpBookCount: number;
+  sharpBooks:     SharpBookOdds[];  // per-book odds (exact or fallback)
+  sharpBookCount: number;           // # books with exact line match (used in consensus)
+  sharpMainLine:  number | null;    // consensus main line from sharp books (may differ from Betr line)
 }
 
 export interface OptimizedProp extends DfsProp {
@@ -194,6 +199,38 @@ export function weightedOneSidedConsensus(
 
   return totalWeight === 0 ? null : sumProb / totalWeight;
 }
+
+/**
+ * Market equivalency map for MLB.
+ * Key = DFS market_id. Value = array of sharp market_ids that are equivalent
+ * at the same line (in addition to the exact match).
+ *
+ * These are only valid at specific lines — the route validates this before using them.
+ */
+export const MARKET_EQUIVALENTS: Record<string, Array<{ market: string; lineCondition?: (line: number) => boolean }>> = {
+  // player_bases 0.5 over = player_hits 0.5 over (1+ base = 1+ hit in MLB)
+  player_bases: [
+    { market: "player_hits", lineCondition: (l) => l === 0.5 },
+  ],
+  // player_hits 0.5 over = player_bases 0.5 over (same logic reversed)
+  player_hits: [
+    { market: "player_bases", lineCondition: (l) => l === 0.5 },
+  ],
+  // player_batting_strikeouts = player_strikeouts (DFS apps call it differently)
+  player_batting_strikeouts: [
+    { market: "player_strikeouts" },
+  ],
+  player_strikeouts: [
+    { market: "player_batting_strikeouts" },
+  ],
+  // player_batting_walks = player_walks
+  player_batting_walks: [
+    { market: "player_walks" },
+  ],
+  player_walks: [
+    { market: "player_batting_walks" },
+  ],
+};
 
 export function marketLabel(market_id: string): string {
   return market_id

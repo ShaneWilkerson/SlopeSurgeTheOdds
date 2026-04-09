@@ -29,7 +29,6 @@ export async function GET(req: NextRequest) {
   const league = searchParams.get("league") ?? "mlb";
 
   try {
-    // 1. Fixtures that have betr_picks_all_ odds
     const allFixtures = await fetchFixturesWithOdds("betr_picks_all_", sport, league);
     const fixtures    = allFixtures.filter((f) => isRelevant(f.start_date, f.status));
 
@@ -37,7 +36,6 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ props: [], gameCount: 0 });
     }
 
-    // 2. Fetch betr_picks_all_ + all sharp books in parallel per fixture
     const fixtureResults = await Promise.all(
       fixtures.map(async (fixture) => {
         const [betrAllOdds, ...sharpOddsPerBook] = await Promise.all([
@@ -56,15 +54,11 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    // 3. Build boost props
     const boostProps: BoostProp[] = [];
 
     for (const { fixture, betrAllOdds, sharpByBook } of fixtureResults) {
-      // Filter to boosted picks: player props with price > MIN_BOOST_ODDS (positive American)
       const boosted = betrAllOdds.filter(
-        (o) =>
-          o.market_id?.startsWith("player_") &&
-          o.price > MIN_BOOST_ODDS
+        (o) => o.market_id?.startsWith("player_") && o.price > MIN_BOOST_ODDS
       );
 
       for (const odd of boosted) {
@@ -72,7 +66,6 @@ export async function GET(req: NextRequest) {
         const marketKey = odd.market_id;
         const line      = odd.points;
 
-        // Per sharp book: find their odds at this exact line
         const sharpBookOdds: SharpBookOdds[] = [];
         const consensusEntries: Array<{
           overOdds:  number;
@@ -86,42 +79,28 @@ export async function GET(req: NextRequest) {
           );
 
           if (playerOdds.length === 0) {
-            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false });
+            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false, actualLine: null, exactMatch: false });
             continue;
           }
 
           const atLineOver  = playerOdds.find((o) => o.points === line && o.selection_line === "over");
           const atLineUnder = playerOdds.find((o) => o.points === line && o.selection_line === "under");
-
-          // Also try: if the only entry for this line is a one-sided over (common for alt lines)
-          const anyAtLine = playerOdds.find((o) => o.points === line);
+          const anyAtLine   = playerOdds.find((o) => o.points === line);
 
           if (!anyAtLine) {
-            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false });
+            sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: null, underOdds: null, isMain: false, actualLine: null, exactMatch: false });
             continue;
           }
 
-          const isMain = atLineOver?.is_main ?? atLineUnder?.is_main ?? anyAtLine.is_main;
+          const isMain   = atLineOver?.is_main ?? atLineUnder?.is_main ?? anyAtLine.is_main;
+          const overOdds = atLineOver?.price ?? (anyAtLine.selection_line === "over" ? anyAtLine.price : null);
+          const underOdds = atLineUnder?.price ?? null;
 
-          sharpBookOdds.push({
-            bookKey:   bk,
-            bookLabel: bl,
-            overOdds:  atLineOver?.price  ?? (anyAtLine.selection_line === "over" ? anyAtLine.price : null),
-            underOdds: atLineUnder?.price ?? null,
-            isMain,
-          });
+          sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds, underOdds, isMain, actualLine: line, exactMatch: true });
 
-          const effectiveOverOdds =
-            atLineOver?.price ??
-            (anyAtLine.selection_line === "over" ? anyAtLine.price : null);
-
-          if (effectiveOverOdds != null) {
+          if (overOdds != null) {
             const effectiveWeight = weight * (isMain ? 1.0 : ALT_LINE_WEIGHT);
-            consensusEntries.push({
-              overOdds:  effectiveOverOdds,
-              underOdds: atLineUnder?.price ?? null,
-              weight:    effectiveWeight,
-            });
+            consensusEntries.push({ overOdds, underOdds, weight: effectiveWeight });
           }
         }
 
@@ -130,26 +109,26 @@ export async function GET(req: NextRequest) {
         const edge          = consensusProb != null ? consensusProb - betrImplied : null;
 
         boostProps.push({
-          fixtureId:     fixture.id,
-          gameTime:      fixture.start_date,
-          homeTeam:      fixture.home_team_display,
-          awayTeam:      fixture.away_team_display,
-          player:        odd.selection,
-          playerId:      odd.player_id ?? "",
-          market:        marketKey,
-          marketLabel:   marketLabel(marketKey),
+          fixtureId:      fixture.id,
+          gameTime:       fixture.start_date,
+          homeTeam:       fixture.home_team_display,
+          awayTeam:       fixture.away_team_display,
+          player:         odd.selection,
+          playerId:       odd.player_id ?? "",
+          market:         marketKey,
+          marketLabel:    marketLabel(marketKey),
           line,
-          betrOdds:      odd.price,
+          betrOdds:       odd.price,
           betrImplied,
           consensusProb,
           edge,
-          sharpBooks:    sharpBookOdds.filter((b) => b.overOdds != null || b.underOdds != null),
+          sharpBooks:     sharpBookOdds.filter((b) => b.overOdds != null || b.underOdds != null),
           sharpBookCount: consensusEntries.length,
+          sharpMainLine:  null,
         });
       }
     }
 
-    // Sort by edge descending
     boostProps.sort((a, b) => (b.edge ?? -999) - (a.edge ?? -999));
 
     return NextResponse.json({ props: boostProps, gameCount: fixtures.length });

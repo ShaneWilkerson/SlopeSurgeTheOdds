@@ -99,22 +99,29 @@ function BookOddsPills({ books }: { books: SharpBookOdds[] }) {
   );
 }
 
+const SPORTS = [
+  { key: "baseball",   league: "mlb", label: "MLB" },
+  { key: "basketball", league: "nba", label: "NBA" },
+] as const;
+type SportKey = typeof SPORTS[number]["key"];
 type SortKey = "edge" | "player" | "market" | "odds";
 
 export default function BoostBoardPage() {
-  const [props,      setProps]      = useState<BoostProp[]>([]);
-  const [loading,    setLoading]    = useState(true);
-  const [error,      setError]      = useState<string | null>(null);
-  const [gameCount,  setGameCount]  = useState(0);
-  const [sortKey,    setSortKey]    = useState<SortKey>("edge");
-  const [filterMkt,  setFilterMkt]  = useState("all");
-  const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+  const [activeSport, setActiveSport] = useState<SportKey>("baseball");
+  const [props,       setProps]       = useState<BoostProp[]>([]);
+  const [loading,     setLoading]     = useState(true);
+  const [error,       setError]       = useState<string | null>(null);
+  const [gameCount,   setGameCount]   = useState(0);
+  const [sortKey,     setSortKey]     = useState<SortKey>("edge");
+  const [filterMkt,   setFilterMkt]   = useState("all");
+  const [lastUpdate,  setLastUpdate]  = useState<Date | null>(null);
 
-  const fetchProps = useCallback(async () => {
+  const fetchProps = useCallback(async (sport: SportKey) => {
     setLoading(true);
     setError(null);
+    const sportDef = SPORTS.find((s) => s.key === sport)!;
     try {
-      const res  = await fetch("/api/boostboard");
+      const res  = await fetch(`/api/boostboard?sport=${sportDef.key}&league=${sportDef.league}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to load");
       setProps(data.props ?? []);
@@ -127,7 +134,7 @@ export default function BoostBoardPage() {
     }
   }, []);
 
-  useEffect(() => { fetchProps(); }, [fetchProps]);
+  useEffect(() => { fetchProps(activeSport); }, [activeSport, fetchProps]);
 
   const markets  = ["all", ...Array.from(new Set(props.map((p) => p.market))).sort()];
 
@@ -159,6 +166,28 @@ export default function BoostBoardPage() {
           </p>
         </div>
 
+        {/* Sport toggle */}
+        <div className="flex gap-2 mb-4">
+          {SPORTS.map((s) => {
+            const active = s.key === activeSport;
+            return (
+              <button
+                key={s.key}
+                onClick={() => { setActiveSport(s.key); setFilterMkt("all"); }}
+                style={{
+                  background:   active ? "linear-gradient(to right, #00c9a7, #00b4d8)" : "transparent",
+                  color:        active ? PAGE_BG : ICE_50,
+                  border:       active ? "none" : `1px solid rgba(255,255,255,0.1)`,
+                  borderRadius: "8px",
+                }}
+                className="px-5 py-2 text-sm font-bold transition-all"
+              >
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Controls */}
         <div className="flex flex-wrap items-center gap-3 mb-5">
           <select
@@ -187,7 +216,7 @@ export default function BoostBoardPage() {
           </select>
 
           <button
-            onClick={fetchProps}
+            onClick={() => fetchProps(activeSport)}
             disabled={loading}
             style={{ border: `1px solid ${ICE_10}`, color: ICE_50, borderRadius: "8px", opacity: loading ? 0.5 : 1 }}
             className="px-3 py-2 text-sm transition-opacity hover:opacity-75"
