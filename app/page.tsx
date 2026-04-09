@@ -108,7 +108,7 @@ export default function Home() {
       </section>
 
       {/* FEATURES */}
-      <section className="px-6 py-24 max-w-5xl mx-auto">
+      <section className="px-6 pt-24 pb-8 md:py-24 max-w-5xl mx-auto">
         <h2
           className="text-center text-3xl md:text-4xl font-black mb-20 tracking-tight"
           style={{ color: ICE }}
@@ -116,10 +116,10 @@ export default function Home() {
           Better odds exist. We find them for you.
         </h2>
 
-        <div className="flex flex-col gap-28">
+        <div className="flex flex-col gap-12 md:gap-28">
 
           {/* Row 1 — BoostBoard — text left, icon right */}
-          <div className="flex flex-col md:flex-row items-start gap-36">
+          <div className="flex flex-col md:flex-row items-start gap-8 md:gap-36">
             <div className="flex-1">
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Alt Optimizer</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>BoostBoard</h3>
@@ -136,7 +136,7 @@ export default function Home() {
           </div>
 
           {/* Row 2 — icon left, text right */}
-          <div className="flex flex-col md:flex-row-reverse items-start gap-36">
+          <div className="flex flex-col md:flex-row-reverse items-start gap-8 md:gap-36">
             <div className="flex-1">
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Spot the edge</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Spot the discrepancy instantly</h3>
@@ -163,7 +163,7 @@ export default function Home() {
           </div>
 
           {/* Row 3 — text left, icon right */}
-          <div className="flex flex-col md:flex-row items-start gap-36">
+          <div className="flex flex-col md:flex-row items-start gap-8 md:gap-36">
             <div className="flex-1">
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Always live</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Real-time odds feed</h3>
