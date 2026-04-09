@@ -129,6 +129,7 @@ export default function Home() {
             </div>
             <div className="flex-1 flex justify-center items-start">
               <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px" }} className="p-12 flex items-center justify-center w-full">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/boostboard-rocket.png" alt="BoostBoard" style={{ width: 80, height: 80, objectFit: "contain", transform: "scale(3.6)" }} />
               </div>
             </div>
@@ -167,7 +168,7 @@ export default function Home() {
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Always live</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Real-time odds feed</h3>
               <p className="text-base leading-relaxed" style={{ color: ICE_50 }}>
-                Lines move fast -- our feed updates continuously so you don't miss out on value.
+                Lines move fast -- our feed updates continuously so you don&apos;t miss out on value.
               </p>
             </div>
             <div className="flex-1 flex justify-center items-start">
