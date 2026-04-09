@@ -1,8 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getSupabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
+
+function useFadeIn() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { el.classList.add("is-visible"); observer.disconnect(); } },
+      { threshold: 0.08 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return ref;
+}
 
 const ICE = "#ffffff";
 const ICE_50 = "rgba(255, 255, 255, 0.5)";
@@ -40,6 +55,10 @@ function Logo({ large = false }: { large?: boolean }) {
 }
 
 export default function Home() {
+  const fadeH2   = useFadeIn();
+  const fadeRow1 = useFadeIn();
+  const fadeRow2 = useFadeIn();
+  const fadeRow3 = useFadeIn();
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "duplicate" | "error">("idle");
 
@@ -65,9 +84,9 @@ export default function Home() {
       <Navbar />
 
       {/* HERO */}
-      <section className="px-6 py-24 md:py-36 text-center max-w-4xl mx-auto">
+      <section className="px-6 py-32 md:py-48 text-center max-w-5xl mx-auto">
         <div
-          className="inline-block text-xs font-semibold tracking-widest uppercase mb-6 px-3 py-1 rounded-full"
+          className="inline-block text-xs font-semibold tracking-widest uppercase mb-8 px-4 py-1.5 rounded-full"
           style={{
             border: `1px solid ${ICE_25}`,
             color: ICE_50,
@@ -76,19 +95,19 @@ export default function Home() {
           Now in Beta · Join the Waitlist
         </div>
 
-        <h1 className="text-6xl md:text-8xl font-black tracking-tight mb-6 leading-none">
+        <h1 className="text-5xl sm:text-7xl md:text-9xl font-black tracking-tight mb-8 leading-none">
           <Logo large />
         </h1>
 
         <p
-          className="text-xl md:text-2xl font-semibold mb-4 tracking-wide"
+          className="text-xl sm:text-2xl md:text-4xl font-semibold mb-6 tracking-wide"
           style={{ color: ICE }}
         >
           Find value in the market using math.
         </p>
 
         <p
-          className="text-base md:text-lg max-w-2xl mx-auto mb-10 leading-relaxed"
+          className="text-base md:text-xl max-w-2xl mx-auto mb-12 leading-relaxed"
           style={{ color: ICE_50 }}
         >
           SlopeSurge scans DFS sportsbooks for value in real time, surfacing props where one book has better odds than the rest. Spot the gap, bet it before it closes.
@@ -101,7 +120,7 @@ export default function Home() {
             color: PAGE_BG,
             borderRadius: "8px",
           }}
-          className="inline-block px-8 py-4 font-bold text-base transition-opacity hover:opacity-85"
+          className="inline-block px-10 py-5 font-bold text-lg transition-opacity hover:opacity-85"
         >
           Get Early Access
         </a>
@@ -110,7 +129,8 @@ export default function Home() {
       {/* FEATURES */}
       <section className="px-6 pt-24 pb-8 md:py-24 max-w-5xl mx-auto">
         <h2
-          className="text-center text-3xl md:text-4xl font-black mb-20 tracking-tight"
+          ref={fadeH2}
+          className="fade-in-section text-center text-3xl md:text-4xl font-black mb-20 tracking-tight"
           style={{ color: ICE }}
         >
           Better odds exist. We find them for you.
@@ -119,7 +139,7 @@ export default function Home() {
         <div className="flex flex-col gap-12 md:gap-28">
 
           {/* Row 1 — BoostBoard — text left, icon right */}
-          <div className="flex flex-col md:flex-row items-start gap-8 md:gap-36">
+          <div ref={fadeRow1} className="fade-in-section flex flex-col md:flex-row items-start gap-8 md:gap-36">
             <div className="flex-1">
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Alt Optimizer</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>BoostBoard</h3>
@@ -136,7 +156,7 @@ export default function Home() {
           </div>
 
           {/* Row 2 — icon left, text right */}
-          <div className="flex flex-col md:flex-row-reverse items-start gap-8 md:gap-36">
+          <div ref={fadeRow2} className="fade-in-section flex flex-col md:flex-row-reverse items-start gap-8 md:gap-36">
             <div className="flex-1">
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Spot the edge</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Spot the discrepancy instantly</h3>
@@ -163,7 +183,7 @@ export default function Home() {
           </div>
 
           {/* Row 3 — text left, icon right */}
-          <div className="flex flex-col md:flex-row items-start gap-8 md:gap-36">
+          <div ref={fadeRow3} className="fade-in-section flex flex-col md:flex-row items-start gap-8 md:gap-36">
             <div className="flex-1">
               <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: TEAL }}>Always live</p>
               <h3 className="text-2xl md:text-3xl font-black mb-4 leading-tight" style={{ color: ICE }}>Real-time odds feed</h3>
