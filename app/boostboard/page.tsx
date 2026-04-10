@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Navbar from "@/components/Navbar";
-import { type BoostProp, type SharpBookOdds } from "@/lib/opticodds";
+import { PRIMARY_BOOK_KEYS, type BoostProp, type SharpBookOdds } from "@/lib/opticodds";
 
 const PAGE_BG  = "#0b0f19";
 const CARD_BG  = "#111827";
@@ -38,6 +38,14 @@ function fmtOdds(n: number | null): string {
   return n > 0 ? `+${n}` : String(n);
 }
 
+function probToAmerican(prob: number | null): string {
+  if (prob == null || prob <= 0 || prob >= 1) return "—";
+  const odds = prob >= 0.5
+    ? Math.round(-(prob / (1 - prob)) * 100)
+    : Math.round(((1 - prob) / prob) * 100);
+  return odds > 0 ? `+${odds}` : String(odds);
+}
+
 function fmtDate(iso: string): string {
   try {
     return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -50,9 +58,42 @@ function fmtTime(iso: string): string {
   } catch { return iso; }
 }
 
-/** Color-coded Betr odds badge — brighter green for +450, yellow for +235 */
-function BetrOddsBadge({ odds }: { odds: number }) {
-  const isHigh = odds >= 400;
+function isLiveGame(gameTime: string): boolean {
+  return Date.now() >= new Date(gameTime).getTime();
+}
+
+function LiveBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1"
+      style={{ color: "#f87171", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.05em" }}
+    >
+      <span
+        style={{
+          display: "inline-block",
+          width: 7,
+          height: 7,
+          borderRadius: "50%",
+          backgroundColor: "#ef4444",
+          boxShadow: "0 0 6px 2px rgba(239,68,68,0.7)",
+          animation: "livePulse 1.2s ease-in-out infinite",
+          flexShrink: 0,
+        }}
+      />
+      LIVE
+      <style>{`
+        @keyframes livePulse {
+          0%, 100% { opacity: 1; box-shadow: 0 0 6px 2px rgba(239,68,68,0.7); }
+          50% { opacity: 0.4; box-shadow: 0 0 2px 1px rgba(239,68,68,0.3); }
+        }
+      `}</style>
+    </span>
+  );
+}
+
+/** Color-coded Betr odds badge — brighter green for high boosts, yellow for standard */
+function BetrOddsBadge({ betrOdds, effectiveOdds }: { betrOdds: number; effectiveOdds: number }) {
+  const isHigh = betrOdds >= 400;
   return (
     <span
       className="text-sm font-black px-2 py-0.5 rounded"
@@ -62,39 +103,59 @@ function BetrOddsBadge({ odds }: { odds: number }) {
         fontVariantNumeric: "tabular-nums",
       }}
     >
-      +{odds}
+      +{effectiveOdds}
+    </span>
+  );
+}
+
+function BoostBookPill({ b }: { b: SharpBookOdds }) {
+  if (b.overOdds == null) return null;
+  return (
+    <span
+      className="text-xs px-1.5 py-0.5 rounded"
+      style={{
+        backgroundColor: b.isMain ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
+        color:           b.isMain ? ICE_50 : "rgba(255,255,255,0.35)",
+        border:          `1px solid ${b.isMain ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.05)"}`,
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>{b.bookLabel.split(" ")[0]}</span>
+      {" "}
+      <span style={{ fontWeight: 600 }}>{fmtOdds(b.overOdds)}</span>
+      {b.underOdds != null && (
+        <span style={{ opacity: 0.5 }}> / {fmtOdds(b.underOdds)}</span>
+      )}
     </span>
   );
 }
 
 function BookOddsPills({ books }: { books: SharpBookOdds[] }) {
-  const hasSomething = books.some((b) => b.overOdds != null);
-  if (!hasSomething) return <span style={{ color: "rgba(255,255,255,0.2)" }}>no sharp line</span>;
+  const [expanded, setExpanded] = useState(false);
+
+  const relevant  = books.filter((b) => b.overOdds != null);
+  const primary   = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
+  const secondary = relevant.filter((b) => !PRIMARY_BOOK_KEYS.has(b.bookKey));
+
+  if (relevant.length === 0) return <span style={{ color: "rgba(255,255,255,0.2)" }}>no sharp line</span>;
 
   return (
-    <div className="flex flex-wrap gap-1">
-      {books.map((b) => {
-        if (b.overOdds == null) return null;
-        return (
-          <span
-            key={b.bookKey}
-            className="text-xs px-1.5 py-0.5 rounded"
-            style={{
-              backgroundColor: b.isMain ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
-              color:           b.isMain ? ICE_50 : "rgba(255,255,255,0.35)",
-              border:          `1px solid ${b.isMain ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.05)"}`,
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>{b.bookLabel.split(" ")[0]}</span>
-            {" "}
-            <span style={{ fontWeight: 600 }}>{fmtOdds(b.overOdds)}</span>
-            {b.underOdds != null && (
-              <span style={{ opacity: 0.5 }}> / {fmtOdds(b.underOdds)}</span>
-            )}
-          </span>
-        );
-      })}
+    <div className="flex flex-wrap gap-1 items-center">
+      {primary.map((b) => <BoostBookPill key={b.bookKey} b={b} />)}
+      {expanded && secondary.map((b) => <BoostBookPill key={b.bookKey} b={b} />)}
+      {secondary.length > 0 && (
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="text-xs px-1.5 py-0.5 rounded"
+          style={{
+            backgroundColor: "rgba(255,255,255,0.04)",
+            color: "rgba(255,255,255,0.35)",
+            border: "1px solid rgba(255,255,255,0.08)",
+          }}
+        >
+          {expanded ? "less ▴" : `+${secondary.length} more ▾`}
+        </button>
+      )}
     </div>
   );
 }
@@ -270,7 +331,7 @@ export default function BoostBoardPage() {
               style={{
                 color: ICE_50,
                 borderBottom: `1px solid ${ICE_10}`,
-                gridTemplateColumns: "minmax(140px,1.8fr) 1fr minmax(120px,1fr) 60px 90px 70px 80px minmax(180px,2fr) 80px",
+                gridTemplateColumns: "minmax(140px,1.8fr) 1fr minmax(120px,1fr) 60px 90px 80px minmax(180px,2fr) 80px",
               }}
             >
               <span>Player</span>
@@ -278,9 +339,8 @@ export default function BoostBoardPage() {
               <span>Game</span>
               <span className="text-center">Line</span>
               <span className="text-center">Betr Boost</span>
-              <span className="text-center">Break-even</span>
               <span className="text-center">Consensus</span>
-              <span>Sharp Odds (Over)</span>
+              <span className="text-center">Sharp Odds</span>
               <span className="text-center">Edge</span>
             </div>
 
@@ -294,7 +354,7 @@ export default function BoostBoardPage() {
                   <div
                     className="hidden md:grid items-center px-5 py-3"
                     style={{
-                      gridTemplateColumns: "minmax(140px,1.8fr) 1fr minmax(120px,1fr) 60px 90px 70px 80px minmax(180px,2fr) 80px",
+                      gridTemplateColumns: "minmax(140px,1.8fr) 1fr minmax(120px,1fr) 60px 90px 80px minmax(180px,2fr) 80px",
                       background: rowBg,
                       borderBottom: `1px solid ${ICE_10}`,
                     }}
@@ -310,9 +370,13 @@ export default function BoostBoardPage() {
                     <div>
                       <span className="text-xs" style={{ color: ICE_50 }}>{prop.awayTeam} @ {prop.homeTeam}</span>
                       <br />
-                      <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
-                        {fmtDate(prop.gameTime)} · {fmtTime(prop.gameTime)}
-                      </span>
+                      {isLiveGame(prop.gameTime) ? (
+                        <LiveBadge />
+                      ) : (
+                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
+                          {fmtDate(prop.gameTime)} · {fmtTime(prop.gameTime)}
+                        </span>
+                      )}
                     </div>
 
                     <div className="text-center">
@@ -320,21 +384,14 @@ export default function BoostBoardPage() {
                     </div>
 
                     <div className="text-center">
-                      <BetrOddsBadge odds={prop.betrOdds} />
-                    </div>
-
-                    {/* Break-even probability */}
-                    <div className="text-center">
-                      <span className="text-sm font-mono" style={{ color: ICE_50 }}>
-                        {fmt(prop.betrImplied)}
-                      </span>
+                      <BetrOddsBadge betrOdds={prop.betrOdds} effectiveOdds={prop.effectiveOdds} />
                     </div>
 
                     {/* Sharp consensus */}
                     <div className="text-center">
                       {prop.consensusProb != null ? (
                         <div>
-                          <span className="text-sm font-mono font-bold">{fmt(prop.consensusProb)}</span>
+                          <span className="text-sm font-mono font-bold">{probToAmerican(prop.consensusProb)}</span>
                           <div className="text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>
                             {prop.sharpBookCount} book{prop.sharpBookCount !== 1 ? "s" : ""}
                           </div>
@@ -370,12 +427,16 @@ export default function BoostBoardPage() {
                         <span className="font-semibold text-sm">{prop.player}</span>
                         <span className="text-xs ml-2" style={{ color: ICE_50 }}>{prop.marketLabel}</span>
                       </div>
-                      <BetrOddsBadge odds={prop.betrOdds} />
+                      <BetrOddsBadge betrOdds={prop.betrOdds} effectiveOdds={prop.effectiveOdds} />
                     </div>
 
                     <div className="flex items-center gap-4 mb-3">
                       <span className="text-xs" style={{ color: ICE_50 }}>{prop.awayTeam} @ {prop.homeTeam}</span>
-                      <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{fmtDate(prop.gameTime)}</span>
+                      {isLiveGame(prop.gameTime) ? (
+                        <LiveBadge />
+                      ) : (
+                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{fmtDate(prop.gameTime)}</span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-5 mb-3">
@@ -384,12 +445,8 @@ export default function BoostBoardPage() {
                         <div className="font-bold text-sm">{prop.line}</div>
                       </div>
                       <div>
-                        <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Break-even</div>
-                        <div className="text-sm font-mono" style={{ color: ICE_50 }}>{fmt(prop.betrImplied)}</div>
-                      </div>
-                      <div>
                         <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Consensus</div>
-                        <div className="text-sm font-mono font-bold">{fmt(prop.consensusProb)}</div>
+                        <div className="text-sm font-mono font-bold">{probToAmerican(prop.consensusProb)}</div>
                       </div>
                       <div>
                         <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Edge</div>

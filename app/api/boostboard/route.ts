@@ -104,9 +104,11 @@ export async function GET(req: NextRequest) {
           }
         }
 
-        const consensusProb = weightedOneSidedConsensus(consensusEntries);
-        const betrImplied   = americanToImplied(odd.price);
-        const edge          = consensusProb != null ? consensusProb - betrImplied : null;
+        const consensusProb  = weightedOneSidedConsensus(consensusEntries);
+        // +450 lines are obtainable at +500 in the right slip type
+        const effectiveOdds  = odd.price >= 400 ? 500 : odd.price;
+        const betrImplied    = americanToImplied(effectiveOdds);
+        const edge           = consensusProb != null ? consensusProb - betrImplied : null;
 
         boostProps.push({
           fixtureId:      fixture.id,
@@ -119,6 +121,7 @@ export async function GET(req: NextRequest) {
           marketLabel:    marketLabel(marketKey),
           line,
           betrOdds:       odd.price,
+          effectiveOdds,
           betrImplied,
           consensusProb,
           edge,

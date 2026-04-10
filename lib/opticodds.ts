@@ -14,6 +14,82 @@ export const DFS_BOOKS = [
 export type DfsBookKey = typeof DFS_BOOKS[number]["key"];
 
 /**
+ * A single slip-type variant for a DFS book.
+ * - apiKey:    the OpticOdds sportsbook key to fetch odds from
+ * - breakEven: per-pick probability needed to break even on this slip type.
+ *              null = use the actual implied probability from the API odds directly.
+ *              Non-null = mathematical override (used when pick count changes the payout
+ *              but the API still returns per-pick odds at a fixed rate, e.g. PrizePicks).
+ */
+export interface SlipType {
+  key:       string;
+  label:     string;
+  apiKey:    string;
+  breakEven: number | null;
+}
+
+/** Helper: per-pick break-even for an N-pick slip paying `multiplier`x. */
+function be(multiplier: number, picks: number): number {
+  return Math.pow(1 / multiplier, 1 / picks);
+}
+
+function pct(p: number): string {
+  return (p * 100).toFixed(1) + "%";
+}
+
+/**
+ * Per-book slip type variants.
+ * Key = DFS_BOOKS key, value = ordered slip options.
+ *
+ * PrizePicks Power Play payouts: 2→3x, 3→5x, 4→10x, 5→20x, 6→40x
+ * (all fetched from the same `prizepicks` API key; break-even differs by pick count)
+ */
+export const BOOK_SLIP_TYPES: Record<string, SlipType[]> = {
+  prizepicks: [
+    { key: "pp_2",    label: `2 Pick (${pct(be(3,  2))})`,  apiKey: "prizepicks",                     breakEven: be(3,  2) },
+    { key: "pp_3",    label: `3 Pick (${pct(be(5,  3))})`,  apiKey: "prizepicks",                     breakEven: be(5,  3) },
+    { key: "pp_4",    label: `4 Pick (${pct(be(10, 4))})`,  apiKey: "prizepicks",                     breakEven: be(10, 4) },
+    { key: "pp_5",    label: `5 Pick (${pct(be(20, 5))})`,  apiKey: "prizepicks",                     breakEven: be(20, 5) },
+    { key: "pp_6",    label: `6 Pick (${pct(be(40, 6))})`,  apiKey: "prizepicks",                     breakEven: be(40, 6) },
+    { key: "pp_flex", label: "5/6 Pick Flex",               apiKey: "prizepicks_5_or_6_pick_flex_",   breakEven: null      },
+  ],
+  underdog_fantasy_2_pick_: [
+    { key: "ud_2",    label: "2 Pick",   apiKey: "underdog_fantasy_2_pick_",      breakEven: null },
+    { key: "ud_mult", label: "Multipliers", apiKey: "underdog_fantasy_multipliers_", breakEven: null },
+  ],
+  betr_picks: [
+    { key: "betr_std", label: "Standard", apiKey: "betr_picks", breakEven: null },
+  ],
+  dabble_3_or_5_pick_: [
+    { key: "dab_35",   label: "3/5 Pick",    apiKey: "dabble_3_or_5_pick_",             breakEven: null },
+    { key: "dab_mult", label: "Multipliers", apiKey: "dabble_3_or_5_pick_multipliers_", breakEven: null },
+  ],
+  draftkings_pick_6_: [
+    { key: "dk_2",    label: "Pick 2",          apiKey: "draftkings_pick_2_",             breakEven: null },
+    { key: "dk_3",    label: "Pick 3",          apiKey: "draftkings_pick_3_",             breakEven: null },
+    { key: "dk_6",    label: "Pick 6",          apiKey: "draftkings_pick_6_",             breakEven: null },
+    { key: "dk_6m",   label: "Pick 6 ×",        apiKey: "draftkings_pick_6_multipliers_", breakEven: null },
+  ],
+};
+
+/**
+ * Flat lookup: apiKey → { label, bookLabel } for route validation.
+ * Multiple slip types can share the same apiKey (e.g. all PrizePicks pick counts).
+ */
+export const SLIP_KEY_INFO: Record<string, { label: string; bookLabel: string }> = (() => {
+  const out: Record<string, { label: string; bookLabel: string }> = {};
+  for (const book of DFS_BOOKS) {
+    const slips = BOOK_SLIP_TYPES[book.key] ?? [];
+    for (const slip of slips) {
+      if (!out[slip.apiKey]) {
+        out[slip.apiKey] = { label: book.label, bookLabel: book.label };
+      }
+    }
+  }
+  return out;
+})();
+
+/**
  * Sharp books used for consensus, in priority order.
  * weight = 1.0  → primary (main-line books)
  * weight = 0.85 → secondary (still reliable but slightly less liquid)
@@ -21,7 +97,7 @@ export type DfsBookKey = typeof DFS_BOOKS[number]["key"];
  * When a book only has an ALT line (is_main: false) for a given DFS line,
  * its contribution to the consensus is further multiplied by ALT_LINE_WEIGHT.
  */
-export const SHARP_BOOKS = [
+export const PRIMARY_SHARP_BOOKS = [
   { key: "fanduel",    label: "FanDuel",    weight: 1.00 },
   { key: "draftkings", label: "DraftKings", weight: 1.00 },
   { key: "fanatics",   label: "Fanatics",   weight: 0.95 },
@@ -30,6 +106,24 @@ export const SHARP_BOOKS = [
   { key: "caesars",    label: "Caesars",    weight: 0.95 },
   { key: "betrivers",  label: "BetRivers",  weight: 0.95 },
 ] as const;
+
+export const SECONDARY_SHARP_BOOKS = [
+  { key: "bet365",      label: "Bet365",      weight: 0.85 },
+  { key: "pinnacle",    label: "Pinnacle",    weight: 0.85 },
+  { key: "unibet",      label: "Unibet",      weight: 0.85 },
+  { key: "circa_sports",label: "Circa",       weight: 0.85 },
+  { key: "betparx",     label: "betPARX",     weight: 0.85 },
+  { key: "lowvig",      label: "LowVig",      weight: 0.85 },
+  { key: "novig",       label: "Novig",       weight: 0.85 },
+  { key: "betonline",   label: "BetOnline",   weight: 0.85 },
+  { key: "bally_bet",   label: "Bally",       weight: 0.85 },
+  { key: "betway",      label: "Betway",      weight: 0.85 },
+  { key: "fliff",       label: "Fliff",       weight: 0.85 },
+] as const;
+
+export const SHARP_BOOKS = [...PRIMARY_SHARP_BOOKS, ...SECONDARY_SHARP_BOOKS] as const;
+
+export const PRIMARY_BOOK_KEYS = new Set<string>(PRIMARY_SHARP_BOOKS.map((b) => b.key));
 
 export type SharpBookKey = typeof SHARP_BOOKS[number]["key"];
 
@@ -94,19 +188,20 @@ export interface DfsProp {
 
 /** A single boosted Betr alt line with sharp comparison. */
 export interface BoostProp {
-  fixtureId:     string;
-  gameTime:      string;
-  homeTeam:      string;
-  awayTeam:      string;
-  player:        string;
-  playerId:      string;
-  market:        string;
-  marketLabel:   string;
-  line:          number;
-  betrOdds:      number;           // e.g. 235 (always positive for boosted overs)
-  betrImplied:   number;           // raw implied prob from Betr's odds
-  consensusProb: number | null;    // weighted sharp consensus for the over
-  edge:          number | null;    // consensusProb - betrImplied
+  fixtureId:      string;
+  gameTime:       string;
+  homeTeam:       string;
+  awayTeam:       string;
+  player:         string;
+  playerId:       string;
+  market:         string;
+  marketLabel:    string;
+  line:           number;
+  betrOdds:       number;           // posted odds (e.g. 235, 450)
+  effectiveOdds:  number;           // actual obtainable odds (≥400 lines get +500 in the right slip)
+  betrImplied:    number;           // implied prob from effectiveOdds (used for edge)
+  consensusProb:  number | null;    // weighted sharp consensus for the over
+  edge:           number | null;    // consensusProb - betrImplied
   sharpBooks:     SharpBookOdds[];  // per-book odds (exact or fallback)
   sharpBookCount: number;           // # books with exact line match (used in consensus)
   sharpMainLine:  number | null;    // consensus main line from sharp books (may differ from Betr line)

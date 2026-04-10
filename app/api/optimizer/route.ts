@@ -7,7 +7,7 @@ import {
   marketLabel,
   SHARP_BOOKS,
   ALT_LINE_WEIGHT,
-  DFS_BOOKS,
+  SLIP_KEY_INFO,
   MARKET_EQUIVALENTS,
   type RawOdd,
   type SharpBookOdds,
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   const sport   = searchParams.get("sport") ?? "baseball";
   const league  = searchParams.get("league") ?? "mlb";
 
-  const bookDef = DFS_BOOKS.find((b) => b.key === bookKey);
+  const bookDef = SLIP_KEY_INFO[bookKey];
   if (!bookDef) {
     return NextResponse.json({ error: "Unknown book" }, { status: 400 });
   }
@@ -168,8 +168,9 @@ export async function GET(req: NextRequest) {
         const dfsOverImplied  = over  ? americanToImplied(over.price)  : 0.5;
         const dfsUnderImplied = under ? americanToImplied(under.price) : 0.5;
 
-        const overEdge  = consensus ? consensus.over  - dfsOverImplied  : null;
-        const underEdge = consensus ? consensus.under - dfsUnderImplied : null;
+        // Only compute edge for sides the DFS book actually offers
+        const overEdge  = (consensus && over)  ? consensus.over  - dfsOverImplied  : null;
+        const underEdge = (consensus && under) ? consensus.under - dfsUnderImplied : null;
 
         let bestSide: "over" | "under" | null = null;
         let bestEdge: number | null = null;

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Navbar from "@/components/Navbar";
-import { DFS_BOOKS, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
+import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
 
 const PAGE_BG  = "#0b0f19";
 const CARD_BG  = "#111827";
@@ -35,6 +35,31 @@ function fmt(n: number | null, decimals = 1): string {
   return (n * 100).toFixed(decimals) + "%";
 }
 
+/** Recompute edge/bestSide for a prop given a slip-type break-even override. */
+function computeEdges(prop: OptimizedProp, breakEven: number | null) {
+  if (breakEven === null) {
+    return { overEdge: prop.overEdge, underEdge: prop.underEdge, bestEdge: prop.bestEdge, bestSide: prop.bestSide };
+  }
+  const overEdge  = (prop.consensusOverProb  != null && prop.overOdds  != null) ? prop.consensusOverProb  - breakEven : null;
+  const underEdge = (prop.consensusUnderProb != null && prop.underOdds != null) ? prop.consensusUnderProb - breakEven : null;
+  let bestSide: "over" | "under" | null = null;
+  let bestEdge: number | null = null;
+  if (overEdge != null && underEdge != null) {
+    if (overEdge >= underEdge) { bestSide = "over";  bestEdge = overEdge;  }
+    else                       { bestSide = "under"; bestEdge = underEdge; }
+  } else if (overEdge  != null) { bestSide = "over";  bestEdge = overEdge;  }
+  else if  (underEdge != null)  { bestSide = "under"; bestEdge = underEdge; }
+  return { overEdge, underEdge, bestEdge, bestSide };
+}
+
+function probToAmerican(prob: number | null): string {
+  if (prob == null || prob <= 0 || prob >= 1) return "—";
+  const odds = prob >= 0.5
+    ? Math.round(-(prob / (1 - prob)) * 100)
+    : Math.round(((1 - prob) / prob) * 100);
+  return odds > 0 ? `+${odds}` : String(odds);
+}
+
 function fmtOdds(n: number | null): string {
   if (n == null) return "—";
   return n > 0 ? `+${n}` : String(n);
@@ -54,39 +79,97 @@ function fmtDate(iso: string): string {
   } catch { return ""; }
 }
 
+function isLiveGame(gameTime: string): boolean {
+  return Date.now() >= new Date(gameTime).getTime();
+}
+
+function LiveBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1"
+      style={{ color: "#f87171", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.05em" }}
+    >
+      <span
+        style={{
+          display: "inline-block",
+          width: 7,
+          height: 7,
+          borderRadius: "50%",
+          backgroundColor: "#ef4444",
+          boxShadow: "0 0 6px 2px rgba(239,68,68,0.7)",
+          animation: "livePulse 1.2s ease-in-out infinite",
+          flexShrink: 0,
+        }}
+      />
+      LIVE
+      <style>{`
+        @keyframes livePulse {
+          0%, 100% { opacity: 1; box-shadow: 0 0 6px 2px rgba(239,68,68,0.7); }
+          50% { opacity: 0.4; box-shadow: 0 0 2px 1px rgba(239,68,68,0.3); }
+        }
+      `}</style>
+    </span>
+  );
+}
+
+function BookOddsPill({ b, side, dfsLine }: { b: SharpBookOdds; side: "over" | "under" | null; dfsLine: number }) {
+  const isDifferentLine = !b.exactMatch && b.actualLine != null && b.actualLine !== dfsLine;
+  const firstOdds  = side === "under" ? b.underOdds : b.overOdds;
+  const secondOdds = side === "under" ? b.overOdds  : b.underOdds;
+
+  return (
+    <span
+      className="text-xs px-1.5 py-0.5 rounded"
+      style={{
+        backgroundColor: b.exactMatch ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.03)",
+        color:           b.exactMatch ? ICE_50 : "rgba(255,255,255,0.3)",
+        border:          `1px solid ${b.exactMatch ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.04)"}`,
+        fontVariantNumeric: "tabular-nums",
+      }}
+      title={isDifferentLine ? `${b.bookLabel} main line is ${b.actualLine} (not ${dfsLine})` : undefined}
+    >
+      <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>{b.bookLabel.split(" ")[0]}</span>
+      {" "}
+      <span style={{ fontWeight: 700, color: firstOdds != null ? (b.exactMatch ? ICE : "rgba(255,255,255,0.45)") : "rgba(255,255,255,0.2)" }}>
+        {firstOdds != null ? fmtOdds(firstOdds) : "-"}
+      </span>
+      <span style={{ opacity: 0.35, margin: "0 2px" }}>/</span>
+      <span style={{ fontWeight: 400, color: secondOdds != null ? (b.exactMatch ? ICE_50 : "rgba(255,255,255,0.3)") : "rgba(255,255,255,0.15)" }}>
+        {secondOdds != null ? fmtOdds(secondOdds) : "-"}
+      </span>
+      {isDifferentLine && (
+        <span style={{ fontSize: "0.6rem", opacity: 0.55, marginLeft: 2 }}>@{b.actualLine}</span>
+      )}
+    </span>
+  );
+}
+
 function BookOddsPills({ books, side, dfsLine }: { books: SharpBookOdds[]; side: "over" | "under" | null; dfsLine: number }) {
-  const relevant = books.filter((b) => {
-    const odds = side === "over" ? b.overOdds : b.underOdds;
-    return odds != null;
-  });
+  const [expanded, setExpanded] = useState(false);
+
+  const relevant   = books.filter((b) => b.overOdds != null || b.underOdds != null);
+  const primary    = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
+  const secondary  = relevant.filter((b) => !PRIMARY_BOOK_KEYS.has(b.bookKey));
+
   if (relevant.length === 0) return <span style={{ color: "rgba(255,255,255,0.2)" }}>—</span>;
 
   return (
-    <div className="flex flex-wrap gap-1">
-      {relevant.map((b) => {
-        const odds = side === "over" ? b.overOdds : b.underOdds;
-        const isDifferentLine = !b.exactMatch && b.actualLine != null && b.actualLine !== dfsLine;
-        return (
-          <span
-            key={b.bookKey}
-            className="text-xs px-1.5 py-0.5 rounded"
-            style={{
-              backgroundColor: b.exactMatch ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.03)",
-              color:           b.exactMatch ? ICE_50 : "rgba(255,255,255,0.3)",
-              border:          `1px solid ${b.exactMatch ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.04)"}`,
-              fontVariantNumeric: "tabular-nums",
-            }}
-            title={isDifferentLine ? `${b.bookLabel} main line is ${b.actualLine} (not ${dfsLine})` : undefined}
-          >
-            <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>{b.bookLabel.split(" ")[0]}</span>
-            {" "}
-            <span style={{ fontWeight: 600 }}>{fmtOdds(odds)}</span>
-            {isDifferentLine && (
-              <span style={{ fontSize: "0.6rem", opacity: 0.55, marginLeft: 2 }}>@{b.actualLine}</span>
-            )}
-          </span>
-        );
-      })}
+    <div className="flex flex-wrap gap-1 items-center">
+      {primary.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+      {expanded && secondary.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+      {secondary.length > 0 && (
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="text-xs px-1.5 py-0.5 rounded"
+          style={{
+            backgroundColor: "rgba(255,255,255,0.04)",
+            color: "rgba(255,255,255,0.35)",
+            border: "1px solid rgba(255,255,255,0.08)",
+          }}
+        >
+          {expanded ? "less ▴" : `+${secondary.length} more ▾`}
+        </button>
+      )}
     </div>
   );
 }
@@ -102,6 +185,7 @@ type SportKey = typeof SPORTS[number]["key"];
 export default function OptimizerPage() {
   const [activeSport, setActiveSport] = useState<SportKey>("baseball");
   const [activeBook,  setActiveBook]  = useState<DfsBookKey>("prizepicks");
+  const [activeSlip,  setActiveSlip]  = useState<SlipType>(() => BOOK_SLIP_TYPES["prizepicks"][0]);
   const [props,       setProps]       = useState<OptimizedProp[]>([]);
   const [loading,     setLoading]     = useState(true);
   const [error,       setError]       = useState<string | null>(null);
@@ -110,12 +194,14 @@ export default function OptimizerPage() {
   const [filterMkt,   setFilterMkt]   = useState("all");
   const [lastUpdate,  setLastUpdate]  = useState<Date | null>(null);
 
-  const fetchProps = useCallback(async (book: DfsBookKey, sport: SportKey) => {
+  const slipTypes = BOOK_SLIP_TYPES[activeBook] ?? [];
+
+  const fetchProps = useCallback(async (apiKey: string, sport: SportKey) => {
     setLoading(true);
     setError(null);
     const sportDef = SPORTS.find((s) => s.key === sport)!;
     try {
-      const res  = await fetch(`/api/optimizer?book=${book}&sport=${sportDef.key}&league=${sportDef.league}`);
+      const res  = await fetch(`/api/optimizer?book=${apiKey}&sport=${sportDef.key}&league=${sportDef.league}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to load");
       setProps(data.props ?? []);
@@ -128,7 +214,7 @@ export default function OptimizerPage() {
     }
   }, []);
 
-  useEffect(() => { fetchProps(activeBook, activeSport); }, [activeBook, activeSport, fetchProps]);
+  useEffect(() => { fetchProps(activeSlip.apiKey, activeSport); }, [activeSlip, activeSport, fetchProps]);
 
   const markets  = ["all", ...Array.from(new Set(props.map((p) => p.market))).sort()];
   const displayed = props
@@ -187,7 +273,11 @@ export default function OptimizerPage() {
             return (
               <button
                 key={book.key}
-                onClick={() => { setActiveBook(book.key); setFilterMkt("all"); }}
+                onClick={() => {
+                  setActiveBook(book.key);
+                  setActiveSlip((BOOK_SLIP_TYPES[book.key] ?? [])[0]);
+                  setFilterMkt("all");
+                }}
                 style={{
                   background:  active ? "linear-gradient(to right, #00c9a7, #00b4d8)" : "transparent",
                   color:       active ? PAGE_BG : ICE_50,
@@ -201,6 +291,35 @@ export default function OptimizerPage() {
             );
           })}
         </div>
+
+        {/* Slip type dropdown */}
+        {slipTypes.length > 1 && (
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-xs" style={{ color: ICE_50 }}>Slip type</span>
+            <select
+              value={activeSlip.key}
+              onChange={(e) => {
+                const slip = slipTypes.find((s) => s.key === e.target.value);
+                if (slip) { setActiveSlip(slip); setFilterMkt("all"); }
+              }}
+              style={{
+                backgroundColor: CARD_BG,
+                border: `1px solid rgba(255,255,255,0.15)`,
+                color: ICE,
+                borderRadius: "8px",
+                outline: "none",
+                cursor: "pointer",
+              }}
+              className="px-3 py-2 text-sm font-semibold"
+            >
+              {slipTypes.map((slip) => (
+                <option key={slip.key} value={slip.key} style={{ backgroundColor: CARD_BG }}>
+                  {slip.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Controls */}
         <div className="flex flex-wrap items-center gap-3 mb-5">
@@ -230,7 +349,7 @@ export default function OptimizerPage() {
           </select>
 
           <button
-            onClick={() => fetchProps(activeBook, activeSport)}
+            onClick={() => fetchProps(activeSlip.apiKey, activeSport)}
             disabled={loading}
             style={{ border: `1px solid ${ICE_10}`, color: ICE_50, borderRadius: "8px", opacity: loading ? 0.5 : 1 }}
             className="px-3 py-2 text-sm transition-opacity hover:opacity-75"
@@ -269,7 +388,7 @@ export default function OptimizerPage() {
           <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px" }} className="p-12 text-center">
             <p className="text-lg font-semibold mb-2" style={{ color: ICE }}>No lines posted yet</p>
             <p className="text-sm" style={{ color: ICE_50 }}>
-              {DFS_BOOKS.find((b) => b.key === activeBook)?.label} hasn&apos;t posted lines for upcoming games yet. Check back closer to game time.
+              {DFS_BOOKS.find((b) => b.key === activeBook)?.label} ({activeSlip.label}) hasn&apos;t posted lines for upcoming games yet. Check back closer to game time.
             </p>
           </div>
         )}
@@ -293,17 +412,17 @@ export default function OptimizerPage() {
               <span className="text-center">Line</span>
               <span className="text-center">DFS</span>
               <span className="text-center">Consensus</span>
-              <span>Book Odds</span>
+              <span className="text-center">Book Odds</span>
               <span className="text-center">Edge</span>
               <span className="text-center">Bet</span>
             </div>
 
             {/* Rows */}
             {displayed.map((prop, i) => {
-              const edge     = prop.bestEdge;
+              const { bestEdge: edge, bestSide } = computeEdges(prop, activeSlip.breakEven);
               const rowBg    = i % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)";
-              const dfsOdds  = prop.bestSide === "over" ? prop.overOdds : prop.underOdds;
-              const consPct  = prop.bestSide === "over" ? prop.consensusOverProb : prop.consensusUnderProb;
+              const dfsOdds  = bestSide === "over" ? prop.overOdds : prop.underOdds;
+              const consPct  = bestSide === "over" ? prop.consensusOverProb : prop.consensusUnderProb;
 
               return (
                 <div key={`${prop.fixtureId}-${prop.player}-${prop.market}-${prop.line}`}>
@@ -330,9 +449,13 @@ export default function OptimizerPage() {
                     <div>
                       <span className="text-xs" style={{ color: ICE_50 }}>{prop.awayTeam} @ {prop.homeTeam}</span>
                       <br />
-                      <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
-                        {fmtDate(prop.gameTime)} · {fmtTime(prop.gameTime)}
-                      </span>
+                      {isLiveGame(prop.gameTime) ? (
+                        <LiveBadge />
+                      ) : (
+                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>
+                          {fmtDate(prop.gameTime)} · {fmtTime(prop.gameTime)}
+                        </span>
+                      )}
                     </div>
 
                     {/* Line */}
@@ -354,7 +477,7 @@ export default function OptimizerPage() {
                     <div className="text-center">
                       {consPct != null ? (
                         <div>
-                          <span className="text-sm font-mono font-bold">{fmt(consPct)}</span>
+                          <span className="text-sm font-mono font-bold">{probToAmerican(consPct)}</span>
                           {prop.sharpBookCount > 0 && (
                             <div className="text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>
                               {prop.sharpBookCount} book{prop.sharpBookCount > 1 ? "s" : ""}
@@ -368,7 +491,7 @@ export default function OptimizerPage() {
 
                     {/* Book odds */}
                     <div>
-                      <BookOddsPills books={prop.sharpBooks} side={prop.bestSide} dfsLine={prop.line} />
+                      <BookOddsPills books={prop.sharpBooks} side={bestSide} dfsLine={prop.line} />
                     </div>
 
                     {/* Edge */}
@@ -383,15 +506,15 @@ export default function OptimizerPage() {
 
                     {/* Bet side */}
                     <div className="text-center">
-                      {prop.bestSide ? (
+                      {bestSide ? (
                         <span
                           className="text-xs font-bold uppercase px-2 py-1 rounded"
                           style={{
-                            background: prop.bestSide === "over" ? TEAL_DIM : "rgba(96,165,250,0.15)",
-                            color:      prop.bestSide === "over" ? TEAL     : "#60a5fa",
+                            background: bestSide === "over" ? TEAL_DIM : "rgba(96,165,250,0.15)",
+                            color:      bestSide === "over" ? TEAL     : "#60a5fa",
                           }}
                         >
-                          {prop.bestSide}
+                          {bestSide}
                         </span>
                       ) : (
                         <span style={{ color: "rgba(255,255,255,0.2)" }}>—</span>
@@ -409,22 +532,26 @@ export default function OptimizerPage() {
                         <span className="font-semibold text-sm">{prop.player}</span>
                         <span className="text-xs ml-2" style={{ color: ICE_50 }}>{prop.marketLabel}</span>
                       </div>
-                      {prop.bestSide && (
+                      {bestSide && (
                         <span
                           className="text-xs font-bold uppercase px-2 py-1 rounded ml-2"
                           style={{
-                            background: prop.bestSide === "over" ? TEAL_DIM : "rgba(96,165,250,0.15)",
-                            color:      prop.bestSide === "over" ? TEAL     : "#60a5fa",
+                            background: bestSide === "over" ? TEAL_DIM : "rgba(96,165,250,0.15)",
+                            color:      bestSide === "over" ? TEAL     : "#60a5fa",
                           }}
                         >
-                          {prop.bestSide}
+                          {bestSide}
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-4 mb-2">
                       <span className="text-xs" style={{ color: ICE_50 }}>{prop.awayTeam} @ {prop.homeTeam}</span>
-                      <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{fmtDate(prop.gameTime)}</span>
+                      {isLiveGame(prop.gameTime) ? (
+                        <LiveBadge />
+                      ) : (
+                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{fmtDate(prop.gameTime)}</span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-6 mb-3">
@@ -438,7 +565,7 @@ export default function OptimizerPage() {
                       </div>
                       <div>
                         <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Consensus</div>
-                        <div className="text-sm font-mono font-bold">{fmt(consPct)}</div>
+                        <div className="text-sm font-mono font-bold">{probToAmerican(consPct)}</div>
                       </div>
                       <div>
                         <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Edge</div>
@@ -451,7 +578,7 @@ export default function OptimizerPage() {
                       </div>
                     </div>
 
-                    <BookOddsPills books={prop.sharpBooks} side={prop.bestSide} dfsLine={prop.line} />
+                    <BookOddsPills books={prop.sharpBooks} side={bestSide} dfsLine={prop.line} />
                   </div>
                 </div>
               );
