@@ -6,6 +6,7 @@ import {
   americanToImplied,
   marketLabel,
   SHARP_BOOKS,
+  DFS_COMPARISON_BOOKS,
   ALT_LINE_WEIGHT,
   ONE_WAY_WEIGHT,
   SLIP_KEY_INFO,
@@ -14,6 +15,8 @@ import {
   type SharpBookOdds,
   type OptimizedProp,
 } from "@/lib/opticodds";
+
+const ALL_COMPARISON_BOOKS = [...SHARP_BOOKS, ...DFS_COMPARISON_BOOKS];
 
 export const runtime = "nodejs";
 
@@ -48,17 +51,20 @@ export async function GET(req: NextRequest) {
     // 2. For each fixture, fetch DFS odds + all sharp books in parallel
     const fixtureResults = await Promise.all(
       fixtures.map(async (fixture) => {
-        const [dfsOdds, ...sharpOddsPerBook] = await Promise.all([
+        // Deduplicate API keys (some DFS slip types share an apiKey with the active book)
+        const comparisonBooksForFixture = ALL_COMPARISON_BOOKS.filter((b) => b.key !== bookKey);
+
+        const [dfsOdds, ...compOddsPerBook] = await Promise.all([
           fetchFixtureOdds(fixture.id, bookKey),
-          ...SHARP_BOOKS.map((b) => fetchFixtureOdds(fixture.id, b.key)),
+          ...comparisonBooksForFixture.map((b) => fetchFixtureOdds(fixture.id, b.key)),
         ]);
 
         // Map each book's results alongside its metadata
-        const sharpByBook = SHARP_BOOKS.map((b, i) => ({
+        const sharpByBook = comparisonBooksForFixture.map((b, i) => ({
           bookKey:   b.key,
           bookLabel: b.label,
           weight:    b.weight,
-          odds:      sharpOddsPerBook[i].filter((o) => o.market_id?.startsWith("player_")),
+          odds:      compOddsPerBook[i].filter((o) => o.market_id?.startsWith("player_")),
         }));
 
         return { fixture, dfsOdds, sharpByBook };

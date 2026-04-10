@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Navbar from "@/components/Navbar";
-import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
+import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, DFS_BOOK_KEYS, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
 
 const PAGE_BG  = "#0b0f19";
 const CARD_BG  = "#111827";
@@ -33,6 +33,14 @@ function edgeBg(edge: number | null): string {
 function fmt(n: number | null, decimals = 1): string {
   if (n == null) return "—";
   return (n * 100).toFixed(decimals) + "%";
+}
+
+/** Convert a break-even probability to American odds for display. */
+function breakEvenToAmerican(p: number): string {
+  const odds = p >= 0.5
+    ? Math.round(-(p / (1 - p)) * 100)
+    : Math.round(((1 - p) / p) * 100);
+  return odds > 0 ? `+${odds}` : String(odds);
 }
 
 /** Recompute edge/bestSide for a prop given a slip-type break-even override. */
@@ -147,16 +155,23 @@ function BookOddsPill({ b, side, dfsLine }: { b: SharpBookOdds; side: "over" | "
 function BookOddsPills({ books, side, dfsLine }: { books: SharpBookOdds[]; side: "over" | "under" | null; dfsLine: number }) {
   const [expanded, setExpanded] = useState(false);
 
-  const relevant   = books.filter((b) => b.overOdds != null || b.underOdds != null);
-  const primary    = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
-  const secondary  = relevant.filter((b) => !PRIMARY_BOOK_KEYS.has(b.bookKey));
+  const relevant      = books.filter((b) => b.overOdds != null || b.underOdds != null);
+  const primary       = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
+  const secondarySharp = relevant.filter((b) => !PRIMARY_BOOK_KEYS.has(b.bookKey) && !DFS_BOOK_KEYS.has(b.bookKey));
+  const dfsComparison = relevant.filter((b) => DFS_BOOK_KEYS.has(b.bookKey));
+  const secondary     = [...secondarySharp, ...dfsComparison];
 
   if (relevant.length === 0) return <span style={{ color: "rgba(255,255,255,0.2)" }}>—</span>;
 
   return (
     <div className="flex flex-wrap gap-1 items-center">
       {primary.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
-      {expanded && secondary.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+      {expanded && (
+        <>
+          {secondarySharp.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+          {dfsComparison.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+        </>
+      )}
       {secondary.length > 0 && (
         <button
           onClick={() => setExpanded((v) => !v)}
@@ -472,7 +487,9 @@ export default function OptimizerPage() {
 
                     {/* DFS Odds */}
                     <div className="text-center">
-                      <span className="text-sm font-mono" style={{ color: ICE_50 }}>{fmtOdds(dfsOdds)}</span>
+                      <span className="text-sm font-mono" style={{ color: ICE_50 }}>
+                        {activeSlip.breakEven != null ? breakEvenToAmerican(activeSlip.breakEven) : fmtOdds(dfsOdds)}
+                      </span>
                     </div>
 
                     {/* Consensus */}
@@ -563,7 +580,9 @@ export default function OptimizerPage() {
                       </div>
                       <div>
                         <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>DFS</div>
-                        <div className="text-sm font-mono" style={{ color: ICE_50 }}>{fmtOdds(dfsOdds)}</div>
+                        <div className="text-sm font-mono" style={{ color: ICE_50 }}>
+                          {activeSlip.breakEven != null ? breakEvenToAmerican(activeSlip.breakEven) : fmtOdds(dfsOdds)}
+                        </div>
                       </div>
                       <div>
                         <div className="text-xs mb-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Consensus</div>

@@ -46,29 +46,61 @@ function pct(p: number): string {
  */
 export const BOOK_SLIP_TYPES: Record<string, SlipType[]> = {
   prizepicks: [
-    { key: "pp_2",    label: `2 Pick (${pct(be(3,  2))})`,  apiKey: "prizepicks",                     breakEven: be(3,  2) },
-    { key: "pp_3",    label: `3 Pick (${pct(be(5,  3))})`,  apiKey: "prizepicks",                     breakEven: be(5,  3) },
-    { key: "pp_4",    label: `4 Pick (${pct(be(10, 4))})`,  apiKey: "prizepicks",                     breakEven: be(10, 4) },
-    { key: "pp_5",    label: `5 Pick (${pct(be(20, 5))})`,  apiKey: "prizepicks",                     breakEven: be(20, 5) },
-    { key: "pp_6",    label: `6 Pick (${pct(be(40, 6))})`,  apiKey: "prizepicks",                     breakEven: be(40, 6) },
-    { key: "pp_flex", label: "5/6 Pick Flex",               apiKey: "prizepicks_5_or_6_pick_flex_",   breakEven: null      },
+    { key: "pp_2p",   label: "2 Pick Power (57.6%)",   apiKey: "prizepicks",                   breakEven: 0.576 },
+    { key: "pp_3p",   label: "3 Pick Power (55.0%)",   apiKey: "prizepicks",                   breakEven: 0.550 },
+    { key: "pp_4p",   label: "4 Pick Power (56.1%)",   apiKey: "prizepicks",                   breakEven: 0.561 },
+    { key: "pp_4f",   label: "4 Pick Flex (55.0%)",    apiKey: "prizepicks",                   breakEven: 0.550 },
+    { key: "pp_5p",   label: "5 Pick Power (55.0%)",   apiKey: "prizepicks",                   breakEven: 0.550 },
+    { key: "pp_6p",   label: "6 Pick Power (54.8%)",   apiKey: "prizepicks",                   breakEven: 0.548 },
+    { key: "pp_flex", label: "5/6 Pick Flex (54.3%)",  apiKey: "prizepicks_5_or_6_pick_flex_", breakEven: 0.543 },
   ],
   underdog_fantasy_2_pick_: [
-    { key: "ud_2",    label: "2 Pick",   apiKey: "underdog_fantasy_2_pick_",      breakEven: null },
-    { key: "ud_mult", label: "Multipliers", apiKey: "underdog_fantasy_multipliers_", breakEven: null },
+    { key: "ud_2ni",  label: "2 Pick Non-Insured (53.5%)", apiKey: "underdog_fantasy_2_pick_", breakEven: 0.535 },
+    { key: "ud_3i",   label: "3 Pick Insured (55.4%)",     apiKey: "underdog_fantasy_2_pick_", breakEven: 0.554 },
+    { key: "ud_3ni",  label: "3 Pick Non-Insured (53.7%)", apiKey: "underdog_fantasy_2_pick_", breakEven: 0.537 },
+    { key: "ud_4i",   label: "4 Pick Insured (55.0%)",     apiKey: "underdog_fantasy_2_pick_", breakEven: 0.550 },
+    { key: "ud_4ni",  label: "4 Pick Non-Insured (56.1%)", apiKey: "underdog_fantasy_2_pick_", breakEven: 0.561 },
+    { key: "ud_5i",   label: "5 Pick Insured (54.8%)",     apiKey: "underdog_fantasy_2_pick_", breakEven: 0.548 },
+    { key: "ud_5ni",  label: "5 Pick Non-Insured (55.0%)", apiKey: "underdog_fantasy_2_pick_", breakEven: 0.550 },
+    { key: "ud_6i",   label: "6 Pick Insured (53.7%)",     apiKey: "underdog_fantasy_2_pick_", breakEven: 0.537 },
+    { key: "ud_7i",   label: "7 Pick Insured (56.1%)",     apiKey: "underdog_fantasy_2_pick_", breakEven: 0.561 },
+    { key: "ud_8i",   label: "8 Pick Insured (56.3%)",     apiKey: "underdog_fantasy_2_pick_", breakEven: 0.563 },
   ],
   betr_picks: [
-    { key: "betr_std", label: "Standard", apiKey: "betr_picks", breakEven: null },
+    { key: "bt_2ni",  label: "2 Pick Non-Insured (57.8%)", apiKey: "betr_picks", breakEven: 0.578 },
+    { key: "bt_3i",   label: "3 Pick Insured (57.7%)",     apiKey: "betr_picks", breakEven: 0.577 },
+    { key: "bt_3ni",  label: "3 Pick Non-Insured (55.0%)", apiKey: "betr_picks", breakEven: 0.550 },
+    { key: "bt_4i",   label: "4 Pick Insured (55.0%)",     apiKey: "betr_picks", breakEven: 0.550 },
+    { key: "bt_4ni",  label: "4 Pick Non-Insured (56.3%)", apiKey: "betr_picks", breakEven: 0.563 },
+    { key: "bt_5i",   label: "5 Pick Insured (54.3%)",     apiKey: "betr_picks", breakEven: 0.543 },
+    { key: "bt_5ni",  label: "5 Pick Non-Insured (55.0%)", apiKey: "betr_picks", breakEven: 0.550 },
+    { key: "bt_6i",   label: "6 Pick Insured (54.6%)",     apiKey: "betr_picks", breakEven: 0.546 },
+    { key: "bt_6ni",  label: "6 Pick Non-Insured (55.4%)", apiKey: "betr_picks", breakEven: 0.554 },
+    { key: "bt_7i",   label: "7 Pick Insured (55.3%)",     apiKey: "betr_picks", breakEven: 0.553 },
+    { key: "bt_7ni",  label: "7 Pick Non-Insured (57.3%)", apiKey: "betr_picks", breakEven: 0.573 },
+    { key: "bt_8i",   label: "8 Pick Insured (54.4%)",     apiKey: "betr_picks", breakEven: 0.544 },
+    { key: "bt_8ni",  label: "8 Pick Non-Insured (56.3%)", apiKey: "betr_picks", breakEven: 0.563 },
   ],
   dabble_3_or_5_pick_: [
-    { key: "dab_35",   label: "3/5 Pick",    apiKey: "dabble_3_or_5_pick_",             breakEven: null },
-    { key: "dab_mult", label: "Multipliers", apiKey: "dabble_3_or_5_pick_multipliers_", breakEven: null },
+    { key: "dab_2ni",  label: "2 Pick Non-Insured (57.6%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.576 },
+    { key: "dab_3i",   label: "3 Pick Insured (59.0%)",     apiKey: "dabble_3_or_5_pick_", breakEven: 0.590 },
+    { key: "dab_3ni",  label: "3 Pick Non-Insured (55.0%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.550 },
+    { key: "dab_4i",   label: "4 Pick Insured (56.9%)",     apiKey: "dabble_3_or_5_pick_", breakEven: 0.569 },
+    { key: "dab_4ni",  label: "4 Pick Non-Insured (56.1%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.561 },
+    { key: "dab_5i",   label: "5 Pick Insured (55.8%)",     apiKey: "dabble_3_or_5_pick_", breakEven: 0.558 },
+    { key: "dab_5ni",  label: "5 Pick Non-Insured (54.8%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.548 },
+    { key: "dab_6i",   label: "6 Pick Insured (55.0%)",     apiKey: "dabble_3_or_5_pick_", breakEven: 0.550 },
+    { key: "dab_6ni",  label: "6 Pick Non-Insured (55.4%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.554 },
+    { key: "dab_7i",   label: "7 Pick Insured (56.3%)",     apiKey: "dabble_3_or_5_pick_", breakEven: 0.563 },
+    { key: "dab_7ni",  label: "7 Pick Non-Insured (55.8%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.558 },
+    { key: "dab_8i",   label: "8 Pick Insured (56.5%)",     apiKey: "dabble_3_or_5_pick_", breakEven: 0.565 },
+    { key: "dab_8ni",  label: "8 Pick Non-Insured (56.3%)", apiKey: "dabble_3_or_5_pick_", breakEven: 0.563 },
   ],
   draftkings_pick_6_: [
-    { key: "dk_2",    label: "Pick 2",          apiKey: "draftkings_pick_2_",             breakEven: null },
-    { key: "dk_3",    label: "Pick 3",          apiKey: "draftkings_pick_3_",             breakEven: null },
-    { key: "dk_6",    label: "Pick 6",          apiKey: "draftkings_pick_6_",             breakEven: null },
-    { key: "dk_6m",   label: "Pick 6 ×",        apiKey: "draftkings_pick_6_multipliers_", breakEven: null },
+    { key: "dk_2",  label: "Pick 2", apiKey: "draftkings_pick_2_",             breakEven: null },
+    { key: "dk_3",  label: "Pick 3", apiKey: "draftkings_pick_3_",             breakEven: null },
+    { key: "dk_6",  label: "Pick 6", apiKey: "draftkings_pick_6_",             breakEven: null },
+    { key: "dk_6m", label: "Pick 6 ×", apiKey: "draftkings_pick_6_multipliers_", breakEven: null },
   ],
 };
 
@@ -123,6 +155,21 @@ export const SECONDARY_SHARP_BOOKS = [
 export const SHARP_BOOKS = [...PRIMARY_SHARP_BOOKS, ...SECONDARY_SHARP_BOOKS] as const;
 
 export const PRIMARY_BOOK_KEYS = new Set<string>(PRIMARY_SHARP_BOOKS.map((b) => b.key));
+
+/**
+ * DFS books shown in the comparison column at reduced weight.
+ * These reflect what other DFS platforms are offering for the same prop.
+ * Key = OpticOdds sportsbook key for the base/standard slip.
+ */
+export const DFS_COMPARISON_BOOKS = [
+  { key: "prizepicks",               label: "PrizePicks", weight: 0.20 },
+  { key: "underdog_fantasy_2_pick_", label: "Underdog",   weight: 0.20 },
+  { key: "betr_picks",               label: "Betr",       weight: 0.20 },
+  { key: "dabble_3_or_5_pick_",      label: "Dabble",     weight: 0.20 },
+  { key: "draftkings_pick_6_",       label: "DK Pick 6",  weight: 0.20 },
+] as const;
+
+export const DFS_BOOK_KEYS = new Set<string>(DFS_COMPARISON_BOOKS.map((b) => b.key));
 
 export type SharpBookKey = typeof SHARP_BOOKS[number]["key"];
 

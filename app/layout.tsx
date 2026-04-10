@@ -16,7 +16,7 @@ const geistMono = localFont({
 export const metadata: Metadata = {
   title: "SlopeSurge — Ride the slope. Own the surge.",
   description:
-    "Real-time prediction market intelligence. Track the sharpest Polymarket wallets and copy their bets in one click.",
+    "Find value in DFS props using math. SlopeSurge compares DFS lines from PrizePicks, Underdog, Betr, Dabble, and DraftKings against weighted sharp sportsbook consensus to surface the best edges in real time.",
 };
 
 export default function RootLayout({
