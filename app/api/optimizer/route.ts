@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   fetchFixturesWithOdds,
   fetchFixtureOdds,
-  weightedConsensus,
+  weightedOneSidedConsensus,
   americanToImplied,
   marketLabel,
   SHARP_BOOKS,
   ALT_LINE_WEIGHT,
+  ONE_WAY_WEIGHT,
   SLIP_KEY_INFO,
   MARKET_EQUIVALENTS,
   type RawOdd,
@@ -21,7 +22,7 @@ function isRelevant(startDate: string, status: string): boolean {
   const start  = new Date(startDate).getTime();
   const now    = Date.now();
   const h48    = 48 * 60 * 60 * 1000;
-  return start >= now - 30 * 60 * 1000 && start <= now + h48;
+  return start >= now - 1.5 * 60 * 60 * 1000 && start <= now + h48;
 }
 
 export async function GET(req: NextRequest) {
@@ -90,7 +91,9 @@ export async function GET(req: NextRequest) {
 
         // Per-book: find odds at exactly the DFS line, prefer main line
         const sharpBookOdds: SharpBookOdds[] = [];
-        const consensusEntries: Array<{ overOdds: number; underOdds: number; weight: number }> = [];
+        const consensusEntries: Array<{ overOdds: number | null; underOdds: number | null; weight: number }> = [];
+        let twoWayBookCount = 0;
+        const fdDkOdds: Record<string, { over: number | null; under: number | null }> = {};
 
         // Also track the sharp main line for reference
         let sharpMainLine: number | null = null;
@@ -138,6 +141,10 @@ export async function GET(req: NextRequest) {
           const mainLine  = mainOver?.points ?? mainUnder?.points ?? null;
           if (mainLine != null && sharpMainLine === null) sharpMainLine = mainLine;
 
+          if (bk === "fanduel" || bk === "draftkings") {
+            fdDkOdds[bk] = { over: useOver?.price ?? null, under: useUnder?.price ?? null };
+          }
+
           if (useOver || useUnder) {
             const isMain = (useOver?.is_main ?? false) || (useUnder?.is_main ?? false);
             sharpBookOdds.push({
@@ -146,9 +153,18 @@ export async function GET(req: NextRequest) {
               underOdds: useUnder?.price ?? null,
               isMain, actualLine: dfsLine, exactMatch: !usingEquivalent,
             });
-            if (useOver && useUnder) {
-              const effectiveWeight = weight * (isMain ? 1.0 : ALT_LINE_WEIGHT) * (usingEquivalent ? ALT_LINE_WEIGHT : 1.0);
-              consensusEntries.push({ overOdds: useOver.price, underOdds: useUnder.price, weight: effectiveWeight });
+            if (useOver || useUnder) {
+              const isTwoWay = !!(useOver && useUnder);
+              if (isTwoWay) twoWayBookCount++;
+              const effectiveWeight = weight
+                * (isMain ? 1.0 : ALT_LINE_WEIGHT)
+                * (usingEquivalent ? ALT_LINE_WEIGHT : 1.0)
+                * (isTwoWay ? 1.0 : ONE_WAY_WEIGHT);
+              consensusEntries.push({
+                overOdds:  useOver?.price  ?? null,
+                underOdds: useUnder?.price ?? null,
+                weight:    effectiveWeight,
+              });
             }
           } else if (mainOver || mainUnder) {
             // No exact line match anywhere — show primary market's main line as reference
@@ -163,14 +179,29 @@ export async function GET(req: NextRequest) {
           }
         }
 
-        const consensus = weightedConsensus(consensusEntries);
+        // Hard filter: insufficient book coverage
+        if (consensusEntries.length < 2 || twoWayBookCount === 0) continue;
+
+        const consensusOver = weightedOneSidedConsensus(consensusEntries);
+        const consensus = consensusOver != null
+          ? { over: consensusOver, under: 1 - consensusOver }
+          : null;
 
         const dfsOverImplied  = over  ? americanToImplied(over.price)  : 0.5;
         const dfsUnderImplied = under ? americanToImplied(under.price) : 0.5;
 
         // Only compute edge for sides the DFS book actually offers
-        const overEdge  = (consensus && over)  ? consensus.over  - dfsOverImplied  : null;
-        const underEdge = (consensus && under) ? consensus.under - dfsUnderImplied : null;
+        let overEdge  = (consensus && over)  ? consensus.over  - dfsOverImplied  : null;
+        let underEdge = (consensus && under) ? consensus.under - dfsUnderImplied : null;
+
+        // Soft penalty: discount edge for props with thin two-way coverage
+        if (twoWayBookCount === 1) {
+          if (overEdge  != null) overEdge  *= 0.5;
+          if (underEdge != null) underEdge *= 0.5;
+        } else if (twoWayBookCount === 2) {
+          if (overEdge  != null) overEdge  *= 0.75;
+          if (underEdge != null) underEdge *= 0.75;
+        }
 
         let bestSide: "over" | "under" | null = null;
         let bestEdge: number | null = null;
@@ -180,6 +211,13 @@ export async function GET(req: NextRequest) {
           else                       { bestSide = "under"; bestEdge = underEdge; }
         } else if (overEdge  != null) { bestSide = "over";  bestEdge = overEdge;  }
         else if  (underEdge != null)  { bestSide = "under"; bestEdge = underEdge; }
+
+        // Skip if FD or DK are offering >+500 on the side we're taking
+        if (bestSide) {
+          const fdOdds  = fdDkOdds["fanduel"]?.[bestSide]  ?? null;
+          const dkOdds  = fdDkOdds["draftkings"]?.[bestSide] ?? null;
+          if ((fdOdds != null && fdOdds > 500) || (dkOdds != null && dkOdds > 500)) continue;
+        }
 
         optimizedProps.push({
           fixtureId:          fixture.id,
@@ -204,6 +242,7 @@ export async function GET(req: NextRequest) {
           bestEdge,
           sharpBooks:         sharpBookOdds.filter((b) => b.overOdds != null || b.underOdds != null),
           sharpBookCount:     consensusEntries.length,
+          twoWayBookCount,
         });
       }
     }

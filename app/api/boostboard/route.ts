@@ -20,7 +20,7 @@ function isRelevant(startDate: string, status: string): boolean {
   if (status === "completed") return false;
   const start = new Date(startDate).getTime();
   const now   = Date.now();
-  return start >= now - 30 * 60 * 1000 && start <= now + 48 * 60 * 60 * 1000;
+  return start >= now - 1.5 * 60 * 60 * 1000 && start <= now + 48 * 60 * 60 * 1000;
 }
 
 export async function GET(req: NextRequest) {
@@ -72,6 +72,7 @@ export async function GET(req: NextRequest) {
           underOdds: number | null;
           weight:    number;
         }> = [];
+        const fdDkOverOdds: Record<string, number | null> = {};
 
         for (const { bookKey: bk, bookLabel: bl, weight, odds } of sharpByBook) {
           const playerOdds = odds.filter(
@@ -98,11 +99,20 @@ export async function GET(req: NextRequest) {
 
           sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds, underOdds, isMain, actualLine: line, exactMatch: true });
 
+          if (bk === "fanduel" || bk === "draftkings") {
+            fdDkOverOdds[bk] = overOdds;
+          }
+
           if (overOdds != null) {
             const effectiveWeight = weight * (isMain ? 1.0 : ALT_LINE_WEIGHT);
             consensusEntries.push({ overOdds, underOdds, weight: effectiveWeight });
           }
         }
+
+        // Skip if FD or DK are offering >+500 on the over (side we're taking)
+        const fdOver = fdDkOverOdds["fanduel"]  ?? null;
+        const dkOver = fdDkOverOdds["draftkings"] ?? null;
+        if ((fdOver != null && fdOver > 500) || (dkOver != null && dkOver > 500)) continue;
 
         const consensusProb  = weightedOneSidedConsensus(consensusEntries);
         // +450 lines are obtainable at +500 in the right slip type

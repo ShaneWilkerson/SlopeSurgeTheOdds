@@ -101,7 +101,7 @@ export const PRIMARY_SHARP_BOOKS = [
   { key: "fanduel",    label: "FanDuel",    weight: 1.00 },
   { key: "draftkings", label: "DraftKings", weight: 1.00 },
   { key: "fanatics",   label: "Fanatics",   weight: 0.95 },
-  { key: "hard_rock",  label: "Hard Rock",  weight: 0.95 },
+  { key: "novig",      label: "Novig",      weight: 0.95 },
   { key: "betmgm",     label: "BetMGM",     weight: 0.95 },
   { key: "caesars",    label: "Caesars",    weight: 0.95 },
   { key: "betrivers",  label: "BetRivers",  weight: 0.95 },
@@ -114,10 +114,9 @@ export const SECONDARY_SHARP_BOOKS = [
   { key: "circa_sports",label: "Circa",       weight: 0.85 },
   { key: "betparx",     label: "betPARX",     weight: 0.85 },
   { key: "lowvig",      label: "LowVig",      weight: 0.85 },
-  { key: "novig",       label: "Novig",       weight: 0.85 },
+  { key: "hard_rock",   label: "Hard Rock",   weight: 0.85 },
   { key: "betonline",   label: "BetOnline",   weight: 0.85 },
   { key: "bally_bet",   label: "Bally",       weight: 0.85 },
-  { key: "betway",      label: "Betway",      weight: 0.85 },
   { key: "fliff",       label: "Fliff",       weight: 0.85 },
 ] as const;
 
@@ -129,6 +128,9 @@ export type SharpBookKey = typeof SHARP_BOOKS[number]["key"];
 
 /** Alt-line entries get this additional weight multiplier vs main-line entries. */
 export const ALT_LINE_WEIGHT = 0.75;
+
+/** One-way market entries get this additional weight multiplier vs two-way entries. */
+export const ONE_WAY_WEIGHT = 0.4;
 
 // ── types ────────────────────────────────────────────────────────────────────
 
@@ -217,6 +219,7 @@ export interface OptimizedProp extends DfsProp {
   bestEdge:           number | null;
   sharpBooks:         SharpBookOdds[]; // per-book odds at the DFS line
   sharpBookCount:     number;          // # books contributing to consensus
+  twoWayBookCount:    number;          // # books with both sides (higher = more reliable)
 }
 
 // ── math helpers ──────────────────────────────────────────────────────────────
@@ -267,29 +270,50 @@ export function weightedConsensus(
  *
  * Returns null if no books have data.
  */
+const OUTLIER_THRESHOLD = 0.15; // probability distance from median to flag as outlier
+const OUTLIER_WEIGHT    = 0.10; // weight multiplier applied to outlier books
+
 export function weightedOneSidedConsensus(
   entries: Array<{
-    overOdds:   number;
-    underOdds:  number | null; // null = book only offered this side
+    overOdds:   number | null;
+    underOdds:  number | null;
     weight:     number;
   }>
 ): number | null {
-  let totalWeight = 0;
-  let sumProb     = 0;
-
+  // First pass: compute raw over probability for each entry
+  const resolved: Array<{ prob: number; weight: number }> = [];
   for (const { overOdds, underOdds, weight } of entries) {
     let prob: number;
-    if (underOdds != null) {
-      // Both sides available — full no-vig
+    if (overOdds != null && underOdds != null) {
       prob = noVigProbs(overOdds, underOdds).over;
+    } else if (overOdds != null) {
+      prob = Math.min(Math.max(americanToImplied(overOdds) / 1.05, 0), 1);
+    } else if (underOdds != null) {
+      prob = Math.min(Math.max(1 - americanToImplied(underOdds) / 1.05, 0), 1);
     } else {
-      // One side only — discount raw implied by assumed ~5% vig
-      prob = americanToImplied(overOdds) / 1.05;
-      // Clamp to [0, 1]
-      prob = Math.min(Math.max(prob, 0), 1);
+      continue;
     }
-    sumProb     += prob * weight;
-    totalWeight += weight;
+    resolved.push({ prob, weight });
+  }
+
+  if (resolved.length === 0) return null;
+
+  // Find median probability to detect outliers
+  const sorted = [...resolved].sort((a, b) => a.prob - b.prob);
+  const mid    = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 1
+    ? sorted[mid].prob
+    : (sorted[mid - 1].prob + sorted[mid].prob) / 2;
+
+  // Second pass: weighted average, heavily discounting outliers
+  let totalWeight = 0;
+  let sumProb     = 0;
+  for (const { prob, weight } of resolved) {
+    const effectiveWeight = Math.abs(prob - median) > OUTLIER_THRESHOLD
+      ? weight * OUTLIER_WEIGHT
+      : weight;
+    sumProb     += prob * effectiveWeight;
+    totalWeight += effectiveWeight;
   }
 
   return totalWeight === 0 ? null : sumProb / totalWeight;
@@ -349,7 +373,7 @@ export async function fetchFixturesWithOdds(
     `&has_odds=true` +
     `&key=${OPTICODDS_KEY}`;
 
-  const res = await fetch(url, { next: { revalidate: 120 } });
+  const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`OpticOdds fixtures ${res.status}`);
   const json = await res.json();
   return (json?.data ?? []) as Fixture[];

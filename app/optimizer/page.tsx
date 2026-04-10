@@ -188,6 +188,7 @@ export default function OptimizerPage() {
   const [activeSlip,  setActiveSlip]  = useState<SlipType>(() => BOOK_SLIP_TYPES["prizepicks"][0]);
   const [props,       setProps]       = useState<OptimizedProp[]>([]);
   const [loading,     setLoading]     = useState(true);
+  const [fetching,    setFetching]    = useState(false);
   const [error,       setError]       = useState<string | null>(null);
   const [gameCount,   setGameCount]   = useState(0);
   const [sortKey,     setSortKey]     = useState<SortKey>("edge");
@@ -197,7 +198,7 @@ export default function OptimizerPage() {
   const slipTypes = BOOK_SLIP_TYPES[activeBook] ?? [];
 
   const fetchProps = useCallback(async (apiKey: string, sport: SportKey) => {
-    setLoading(true);
+    setFetching(true);
     setError(null);
     const sportDef = SPORTS.find((s) => s.key === sport)!;
     try {
@@ -210,6 +211,7 @@ export default function OptimizerPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unknown error");
     } finally {
+      setFetching(false);
       setLoading(false);
     }
   }, []);
@@ -350,16 +352,16 @@ export default function OptimizerPage() {
 
           <button
             onClick={() => fetchProps(activeSlip.apiKey, activeSport)}
-            disabled={loading}
-            style={{ border: `1px solid ${ICE_10}`, color: ICE_50, borderRadius: "8px", opacity: loading ? 0.5 : 1 }}
+            disabled={fetching}
+            style={{ border: `1px solid ${ICE_10}`, color: ICE_50, borderRadius: "8px", opacity: fetching ? 0.5 : 1 }}
             className="px-3 py-2 text-sm transition-opacity hover:opacity-75"
           >
-            {loading ? "Loading…" : "↺ Refresh"}
+            {fetching ? "Loading…" : "↺ Refresh"}
           </button>
 
           <span className="text-sm ml-auto" style={{ color: ICE_50 }}>
-            {!loading && `${displayed.length} props · ${gameCount} games`}
-            {lastUpdate && !loading && (
+            {!fetching && `${displayed.length} props · ${gameCount} games`}
+            {lastUpdate && !fetching && (
               <span className="ml-2" style={{ color: "rgba(255,255,255,0.3)" }}>
                 · {lastUpdate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
               </span>
@@ -374,8 +376,8 @@ export default function OptimizerPage() {
           </div>
         )}
 
-        {/* Skeleton */}
-        {loading && !error && (
+        {/* Skeleton — only on true initial load with no data yet */}
+        {loading && fetching && !error && (
           <div className="flex flex-col gap-2">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} style={{ backgroundColor: CARD_BG, borderRadius: "10px", height: "72px", opacity: 1 - i * 0.1 }} className="animate-pulse" />
@@ -384,7 +386,7 @@ export default function OptimizerPage() {
         )}
 
         {/* Empty */}
-        {!loading && !error && displayed.length === 0 && (
+        {!fetching && !error && displayed.length === 0 && (
           <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px" }} className="p-12 text-center">
             <p className="text-lg font-semibold mb-2" style={{ color: ICE }}>No lines posted yet</p>
             <p className="text-sm" style={{ color: ICE_50 }}>
@@ -394,8 +396,8 @@ export default function OptimizerPage() {
         )}
 
         {/* Table */}
-        {!loading && displayed.length > 0 && (
-          <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px", overflow: "hidden" }}>
+        {displayed.length > 0 && (
+          <div style={{ backgroundColor: CARD_BG, border: `1px solid ${ICE_10}`, borderRadius: "16px", overflow: "hidden", opacity: fetching ? 0.5 : 1, transition: "opacity 0.2s" }}>
 
             {/* Header */}
             <div
@@ -587,7 +589,7 @@ export default function OptimizerPage() {
         )}
 
         {/* Legend */}
-        {!loading && displayed.length > 0 && (
+        {displayed.length > 0 && (
           <div className="flex flex-wrap gap-4 mt-4 text-xs" style={{ color: ICE_50 }}>
             <span><span style={{ color: TEAL }}>■</span> Edge ≥ 5%</span>
             <span><span style={{ color: YELLOW }}>■</span> Edge 2–5%</span>
