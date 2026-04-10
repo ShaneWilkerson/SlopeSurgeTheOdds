@@ -28,14 +28,6 @@ export interface SlipType {
   breakEven: number | null;
 }
 
-/** Helper: per-pick break-even for an N-pick slip paying `multiplier`x. */
-function be(multiplier: number, picks: number): number {
-  return Math.pow(1 / multiplier, 1 / picks);
-}
-
-function pct(p: number): string {
-  return (p * 100).toFixed(1) + "%";
-}
 
 /**
  * Per-book slip type variants.
