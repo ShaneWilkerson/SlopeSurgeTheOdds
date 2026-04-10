@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Navbar from "@/components/Navbar";
-import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, DFS_BOOK_KEYS, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
+import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, DFS_BOOK_KEYS, PILLS_HIDDEN_BOOKS, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
 
 const PAGE_BG  = "#0b0f19";
 const CARD_BG  = "#111827";
@@ -155,7 +155,7 @@ function BookOddsPill({ b, side, dfsLine }: { b: SharpBookOdds; side: "over" | "
 function BookOddsPills({ books, side, dfsLine }: { books: SharpBookOdds[]; side: "over" | "under" | null; dfsLine: number }) {
   const [expanded, setExpanded] = useState(false);
 
-  const relevant      = books.filter((b) => b.overOdds != null || b.underOdds != null);
+  const relevant      = books.filter((b) => (b.overOdds != null || b.underOdds != null) && !PILLS_HIDDEN_BOOKS.has(b.bookKey));
   const primary       = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
   const secondarySharp = relevant.filter((b) => !PRIMARY_BOOK_KEYS.has(b.bookKey) && !DFS_BOOK_KEYS.has(b.bookKey));
   const dfsComparison = relevant.filter((b) => DFS_BOOK_KEYS.has(b.bookKey));

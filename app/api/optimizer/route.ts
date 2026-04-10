@@ -7,6 +7,8 @@ import {
   marketLabel,
   SHARP_BOOKS,
   DFS_COMPARISON_BOOKS,
+  DFS_COMPARISON_SLIP_KEYS,
+  DFS_BOOK_KEYS,
   ALT_LINE_WEIGHT,
   ONE_WAY_WEIGHT,
   SLIP_KEY_INFO,
@@ -15,8 +17,6 @@ import {
   type SharpBookOdds,
   type OptimizedProp,
 } from "@/lib/opticodds";
-
-const ALL_COMPARISON_BOOKS = [...SHARP_BOOKS, ...DFS_COMPARISON_BOOKS];
 
 export const runtime = "nodejs";
 
@@ -48,26 +48,52 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ props: [], gameCount: 0 });
     }
 
-    // 2. For each fixture, fetch DFS odds + all sharp books in parallel
+    // 2. For each fixture, fetch DFS odds + sharp books + DFS comparison books in parallel
     const fixtureResults = await Promise.all(
       fixtures.map(async (fixture) => {
-        // Deduplicate API keys (some DFS slip types share an apiKey with the active book)
-        const comparisonBooksForFixture = ALL_COMPARISON_BOOKS.filter((b) => b.key !== bookKey);
+        // Collect all unique DFS comparison API keys (excluding active book to avoid dupe)
+        const dfsCompApiKeys: string[] = [];
+        const dfsCompMeta: Array<{ bookKey: string; bookLabel: string; apiKeys: string[] }> = [];
+        for (const book of DFS_COMPARISON_BOOKS) {
+          if (book.key === bookKey) continue; // skip active book
+          const slipKeys = (DFS_COMPARISON_SLIP_KEYS[book.key] ?? [book.key])
+            .filter((k) => k !== bookKey);
+          dfsCompMeta.push({ bookKey: book.key, bookLabel: book.label, apiKeys: slipKeys });
+          for (const k of slipKeys) {
+            if (!dfsCompApiKeys.includes(k)) dfsCompApiKeys.push(k);
+          }
+        }
 
-        const [dfsOdds, ...compOddsPerBook] = await Promise.all([
+        const [dfsOdds, ...allFetched] = await Promise.all([
           fetchFixtureOdds(fixture.id, bookKey),
-          ...comparisonBooksForFixture.map((b) => fetchFixtureOdds(fixture.id, b.key)),
+          ...SHARP_BOOKS.map((b) => fetchFixtureOdds(fixture.id, b.key)),
+          ...dfsCompApiKeys.map((k) => fetchFixtureOdds(fixture.id, k)),
         ]);
 
-        // Map each book's results alongside its metadata
-        const sharpByBook = comparisonBooksForFixture.map((b, i) => ({
+        const sharpFetched  = allFetched.slice(0, SHARP_BOOKS.length);
+        const dfsFetched    = allFetched.slice(SHARP_BOOKS.length);
+
+        // Build sharp books map (used for consensus + display)
+        const sharpByBook = SHARP_BOOKS.map((b, i) => ({
           bookKey:   b.key,
           bookLabel: b.label,
           weight:    b.weight,
-          odds:      compOddsPerBook[i].filter((o) => o.market_id?.startsWith("player_")),
+          isDfs:     false,
+          odds:      sharpFetched[i].filter((o) => o.market_id?.startsWith("player_")),
         }));
 
-        return { fixture, dfsOdds, sharpByBook };
+        // Build DFS comparison books: merge all slip variants, keep best odds per prop
+        const dfsApiKeyIndex = new Map(dfsCompApiKeys.map((k, i) => [k, i]));
+        const dfsByBook = dfsCompMeta.map(({ bookKey: bk, bookLabel: bl, apiKeys }) => {
+          const merged: RawOdd[] = [];
+          for (const k of apiKeys) {
+            const idx = dfsApiKeyIndex.get(k);
+            if (idx != null) merged.push(...dfsFetched[idx].filter((o) => o.market_id?.startsWith("player_")));
+          }
+          return { bookKey: bk, bookLabel: bl, weight: 0, isDfs: true, odds: merged };
+        });
+
+        return { fixture, dfsOdds, sharpByBook: [...sharpByBook, ...dfsByBook] };
       })
     );
 
@@ -109,7 +135,23 @@ export async function GET(req: NextRequest) {
           .filter((e) => !e.lineCondition || e.lineCondition(dfsLine))
           .map((e) => e.market);
 
-        for (const { bookKey: bk, bookLabel: bl, weight, odds } of sharpByBook) {
+        for (const { bookKey: bk, bookLabel: bl, weight, isDfs, odds } of sharpByBook) {
+          // ── DFS comparison books: display only, no consensus contribution ──
+          if (isDfs) {
+            const propOdds = odds.filter(
+              (o) => o.normalized_selection === playerKey && o.market_id === marketKey && o.points === dfsLine
+            );
+            const overCandidates  = propOdds.filter((o) => o.selection_line === "over").map((o) => o.price);
+            const underCandidates = propOdds.filter((o) => o.selection_line === "under").map((o) => o.price);
+            const bestOver  = overCandidates.length  > 0 ? Math.max(...overCandidates)  : null;
+            const bestUnder = underCandidates.length > 0 ? Math.max(...underCandidates) : null;
+            if (bestOver != null || bestUnder != null) {
+              sharpBookOdds.push({ bookKey: bk, bookLabel: bl, overOdds: bestOver, underOdds: bestUnder, isMain: true, actualLine: dfsLine, exactMatch: true });
+            }
+            continue;
+          }
+
+          // ── Sharp books: used for consensus + display ──
           const primaryOdds = odds.filter(
             (o) => o.normalized_selection === playerKey && o.market_id === marketKey
           );
@@ -159,8 +201,8 @@ export async function GET(req: NextRequest) {
               underOdds: useUnder?.price ?? null,
               isMain, actualLine: dfsLine, exactMatch: !usingEquivalent,
             });
-            if (useOver || useUnder) {
-              const isTwoWay = !!(useOver && useUnder);
+            const isTwoWay = !!(useOver && useUnder);
+            if (weight > 0) {
               if (isTwoWay) twoWayBookCount++;
               const effectiveWeight = weight
                 * (isMain ? 1.0 : ALT_LINE_WEIGHT)
@@ -173,7 +215,6 @@ export async function GET(req: NextRequest) {
               });
             }
           } else if (mainOver || mainUnder) {
-            // No exact line match anywhere — show primary market's main line as reference
             sharpBookOdds.push({
               bookKey: bk, bookLabel: bl,
               overOdds:  mainOver?.price  ?? null,

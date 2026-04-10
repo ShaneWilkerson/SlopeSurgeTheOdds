@@ -122,26 +122,26 @@ export const SLIP_KEY_INFO: Record<string, { label: string; bookLabel: string }>
  * its contribution to the consensus is further multiplied by ALT_LINE_WEIGHT.
  */
 export const PRIMARY_SHARP_BOOKS = [
-  { key: "fanduel",    label: "FanDuel",    weight: 1.00 },
-  { key: "draftkings", label: "DraftKings", weight: 1.00 },
-  { key: "fanatics",   label: "Fanatics",   weight: 0.95 },
-  { key: "novig",      label: "Novig",      weight: 0.95 },
-  { key: "betmgm",     label: "BetMGM",     weight: 0.95 },
-  { key: "caesars",    label: "Caesars",    weight: 0.95 },
-  { key: "betrivers",  label: "BetRivers",  weight: 0.95 },
+  { key: "pinnacle",    label: "Pinnacle",    weight: 1.00 },
+  { key: "novig",       label: "Novig",       weight: 1.00 },
+  { key: "circa_sports",label: "Circa",       weight: 1.00 },
+  { key: "draftkings",  label: "DraftKings",  weight: 1.00 },
+  { key: "fanduel",     label: "FanDuel",     weight: 1.00 },
+  { key: "betmgm",      label: "BetMGM",      weight: 0.85 },
+  { key: "caesars",     label: "Caesars",     weight: 0.85 },
+  { key: "fanatics",    label: "Fanatics",    weight: 0.85 },
+  { key: "hard_rock",   label: "Hard Rock",   weight: 0.70 },
 ] as const;
 
 export const SECONDARY_SHARP_BOOKS = [
-  { key: "bet365",      label: "Bet365",      weight: 0.85 },
-  { key: "pinnacle",    label: "Pinnacle",    weight: 0.85 },
-  { key: "unibet",      label: "Unibet",      weight: 0.85 },
-  { key: "circa_sports",label: "Circa",       weight: 0.85 },
-  { key: "betparx",     label: "betPARX",     weight: 0.85 },
-  { key: "lowvig",      label: "LowVig",      weight: 0.85 },
-  { key: "hard_rock",   label: "Hard Rock",   weight: 0.85 },
-  { key: "betonline",   label: "BetOnline",   weight: 0.85 },
-  { key: "bally_bet",   label: "Bally",       weight: 0.85 },
-  { key: "fliff",       label: "Fliff",       weight: 0.85 },
+  { key: "bet365",    label: "Bet365",    weight: 0 },
+  { key: "unibet",    label: "Unibet",    weight: 0 },
+  { key: "betparx",   label: "betPARX",   weight: 0 },
+  { key: "lowvig",    label: "LowVig",    weight: 0 },
+  { key: "betonline", label: "BetOnline", weight: 0 },
+  { key: "bally_bet", label: "Bally",     weight: 0 },
+  { key: "betrivers", label: "BetRivers", weight: 0 },
+  { key: "fliff",     label: "Fliff",     weight: 0 },
 ] as const;
 
 export const SHARP_BOOKS = [...PRIMARY_SHARP_BOOKS, ...SECONDARY_SHARP_BOOKS] as const;
@@ -154,14 +154,29 @@ export const PRIMARY_BOOK_KEYS = new Set<string>(PRIMARY_SHARP_BOOKS.map((b) => 
  * Key = OpticOdds sportsbook key for the base/standard slip.
  */
 export const DFS_COMPARISON_BOOKS = [
-  { key: "prizepicks",               label: "PrizePicks", weight: 0.20 },
-  { key: "underdog_fantasy_2_pick_", label: "Underdog",   weight: 0.20 },
-  { key: "betr_picks",               label: "Betr",       weight: 0.20 },
-  { key: "dabble_3_or_5_pick_",      label: "Dabble",     weight: 0.20 },
-  { key: "draftkings_pick_6_",       label: "DK Pick 6",  weight: 0.20 },
+  { key: "prizepicks",               label: "PrizePicks" },
+  { key: "underdog_fantasy_2_pick_", label: "Underdog"   },
+  { key: "betr_picks",               label: "Betr"       },
+  { key: "dabble_3_or_5_pick_",      label: "Dabble"     },
+  { key: "draftkings_pick_6_",       label: "DK Pick 6"  },
 ] as const;
 
 export const DFS_BOOK_KEYS = new Set<string>(DFS_COMPARISON_BOOKS.map((b) => b.key));
+
+/**
+ * All OpticOdds API keys to fetch per DFS book to find the best available odds.
+ * For each book we check every slip variant and surface the most favorable line.
+ */
+export const DFS_COMPARISON_SLIP_KEYS: Record<string, string[]> = {
+  prizepicks:               ["prizepicks", "prizepicks_5_or_6_pick_flex_"],
+  underdog_fantasy_2_pick_: ["underdog_fantasy_2_pick_", "underdog_fantasy_multipliers_"],
+  betr_picks:               ["betr_picks"],
+  dabble_3_or_5_pick_:      ["dabble_3_or_5_pick_", "dabble_3_or_5_pick_multipliers_"],
+  draftkings_pick_6_:       ["draftkings_pick_2_", "draftkings_pick_3_", "draftkings_pick_6_", "draftkings_pick_6_multipliers_"],
+};
+
+/** Sharp books hidden from the pills display (still used for consensus). */
+export const PILLS_HIDDEN_BOOKS = new Set<string>(["draftkings"]);
 
 export type SharpBookKey = typeof SHARP_BOOKS[number]["key"];
 
