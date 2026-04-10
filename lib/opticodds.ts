@@ -135,11 +135,7 @@ export const PRIMARY_SHARP_BOOKS = [
 
 export const SECONDARY_SHARP_BOOKS = [
   { key: "bet365",    label: "Bet365",    weight: 0 },
-  { key: "unibet",    label: "Unibet",    weight: 0 },
-  { key: "betparx",   label: "betPARX",   weight: 0 },
-  { key: "lowvig",    label: "LowVig",    weight: 0 },
   { key: "betonline", label: "BetOnline", weight: 0 },
-  { key: "bally_bet", label: "Bally",     weight: 0 },
   { key: "betrivers", label: "BetRivers", weight: 0 },
   { key: "fliff",     label: "Fliff",     weight: 0 },
 ] as const;
@@ -175,8 +171,8 @@ export const DFS_COMPARISON_SLIP_KEYS: Record<string, string[]> = {
   draftkings_pick_6_:       ["draftkings_pick_2_", "draftkings_pick_3_", "draftkings_pick_6_", "draftkings_pick_6_multipliers_"],
 };
 
-/** Sharp books hidden from the pills display (still used for consensus). */
-export const PILLS_HIDDEN_BOOKS = new Set<string>(["draftkings"]);
+/** Sharp books hidden from the pills display. */
+export const PILLS_HIDDEN_BOOKS = new Set<string>();
 
 export type SharpBookKey = typeof SHARP_BOOKS[number]["key"];
 

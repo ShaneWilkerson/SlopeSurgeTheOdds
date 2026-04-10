@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Navbar from "@/components/Navbar";
-import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, DFS_BOOK_KEYS, PILLS_HIDDEN_BOOKS, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
+import { DFS_BOOKS, BOOK_SLIP_TYPES, PRIMARY_BOOK_KEYS, DFS_BOOK_KEYS, PILLS_HIDDEN_BOOKS, marketLabel, type SlipType, type DfsBookKey, type OptimizedProp, type SharpBookOdds } from "@/lib/opticodds";
 
 const PAGE_BG  = "#0b0f19";
 const CARD_BG  = "#111827";
@@ -152,27 +152,31 @@ function BookOddsPill({ b, side, dfsLine }: { b: SharpBookOdds; side: "over" | "
   );
 }
 
-function BookOddsPills({ books, side, dfsLine }: { books: SharpBookOdds[]; side: "over" | "under" | null; dfsLine: number }) {
+function BookOddsPills({ books, extraBooks, side, dfsLine }: {
+  books: SharpBookOdds[];
+  extraBooks: SharpBookOdds[];
+  side: "over" | "under" | null;
+  dfsLine: number;
+}) {
   const [expanded, setExpanded] = useState(false);
 
-  const relevant      = books.filter((b) => (b.overOdds != null || b.underOdds != null) && !PILLS_HIDDEN_BOOKS.has(b.bookKey));
-  const primary       = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
-  const secondarySharp = relevant.filter((b) => !PRIMARY_BOOK_KEYS.has(b.bookKey) && !DFS_BOOK_KEYS.has(b.bookKey));
-  const dfsComparison = relevant.filter((b) => DFS_BOOK_KEYS.has(b.bookKey));
-  const secondary     = [...secondarySharp, ...dfsComparison];
+  const relevant  = books.filter((b) => (b.overOdds != null || b.underOdds != null) && !PILLS_HIDDEN_BOOKS.has(b.bookKey));
+  const primary   = relevant.filter((b) => PRIMARY_BOOK_KEYS.has(b.bookKey));
+  const extra     = extraBooks.filter((b) => b.overOdds != null || b.underOdds != null);
 
-  if (relevant.length === 0) return <span style={{ color: "rgba(255,255,255,0.2)" }}>—</span>;
+  // Auto-show enough secondary books to reach a minimum of 3 total visible
+  const needed    = Math.max(0, 3 - primary.length);
+  const autoShown = extra.slice(0, needed);
+  const remainder = extra.slice(needed);
+
+  const alwaysVisible = [...primary, ...autoShown];
+  if (alwaysVisible.length === 0 && extra.length === 0) return <span style={{ color: "rgba(255,255,255,0.2)" }}>—</span>;
 
   return (
     <div className="flex flex-wrap gap-1 items-center">
-      {primary.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
-      {expanded && (
-        <>
-          {secondarySharp.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
-          {dfsComparison.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
-        </>
-      )}
-      {secondary.length > 0 && (
+      {alwaysVisible.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+      {expanded && remainder.map((b) => <BookOddsPill key={b.bookKey} b={b} side={side} dfsLine={dfsLine} />)}
+      {remainder.length > 0 && (
         <button
           onClick={() => setExpanded((v) => !v)}
           className="text-xs px-1.5 py-0.5 rounded"
@@ -182,7 +186,7 @@ function BookOddsPills({ books, side, dfsLine }: { books: SharpBookOdds[]; side:
             border: "1px solid rgba(255,255,255,0.08)",
           }}
         >
-          {expanded ? "less ▴" : `+${secondary.length} more ▾`}
+          {expanded ? "less ▴" : `+${remainder.length} more ▾`}
         </button>
       )}
     </div>
@@ -198,23 +202,38 @@ const SPORTS = [
 type SportKey = typeof SPORTS[number]["key"];
 
 export default function OptimizerPage() {
-  const [activeSport, setActiveSport] = useState<SportKey>("baseball");
-  const [activeBook,  setActiveBook]  = useState<DfsBookKey>("prizepicks");
-  const [activeSlip,  setActiveSlip]  = useState<SlipType>(() => BOOK_SLIP_TYPES["prizepicks"][0]);
-  const [props,       setProps]       = useState<OptimizedProp[]>([]);
-  const [loading,     setLoading]     = useState(true);
-  const [fetching,    setFetching]    = useState(false);
-  const [error,       setError]       = useState<string | null>(null);
-  const [gameCount,   setGameCount]   = useState(0);
-  const [sortKey,     setSortKey]     = useState<SortKey>("edge");
-  const [filterMkt,   setFilterMkt]   = useState("all");
-  const [lastUpdate,  setLastUpdate]  = useState<Date | null>(null);
+  const [activeSport,     setActiveSport]     = useState<SportKey>("baseball");
+  const [activeBook,      setActiveBook]      = useState<DfsBookKey>("prizepicks");
+  const [activeSlip,      setActiveSlip]      = useState<SlipType>(() => BOOK_SLIP_TYPES["prizepicks"][0]);
+  const [props,           setProps]           = useState<OptimizedProp[]>([]);
+  const [loading,         setLoading]         = useState(true);
+  const [fetching,        setFetching]        = useState(false);
+  const [error,           setError]           = useState<string | null>(null);
+  const [gameCount,       setGameCount]       = useState(0);
+  const [sortKey,         setSortKey]         = useState<SortKey>("edge");
+  const [filterMkt,       setFilterMkt]       = useState("all");
+  const [lastUpdate,      setLastUpdate]      = useState<Date | null>(null);
+  const [secondaryBooks,  setSecondaryBooks]  = useState<Record<string, SharpBookOdds[]>>({});
 
   const slipTypes = BOOK_SLIP_TYPES[activeBook] ?? [];
+
+  function propKey(p: OptimizedProp): string {
+    return `${p.fixtureId}::${p.player}::${marketLabel(p.market)}::${p.line}`;
+  }
+
+  const fetchSecondary = useCallback(async (apiKey: string, sport: SportKey) => {
+    const sportDef = SPORTS.find((s) => s.key === sport)!;
+    try {
+      const res  = await fetch(`/api/optimizer/secondary?book=${apiKey}&sport=${sportDef.key}&league=${sportDef.league}`);
+      const data = await res.json();
+      if (res.ok) setSecondaryBooks(data.books ?? {});
+    } catch { /* secondary is best-effort, ignore errors */ }
+  }, []);
 
   const fetchProps = useCallback(async (apiKey: string, sport: SportKey) => {
     setFetching(true);
     setError(null);
+    setSecondaryBooks({});
     const sportDef = SPORTS.find((s) => s.key === sport)!;
     try {
       const res  = await fetch(`/api/optimizer?book=${apiKey}&sport=${sportDef.key}&league=${sportDef.league}`);
@@ -223,13 +242,15 @@ export default function OptimizerPage() {
       setProps(data.props ?? []);
       setGameCount(data.gameCount ?? 0);
       setLastUpdate(new Date());
+      // Fire secondary fetch in background immediately after main data lands
+      fetchSecondary(apiKey, sport);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unknown error");
     } finally {
       setFetching(false);
       setLoading(false);
     }
-  }, []);
+  }, [fetchSecondary]);
 
   useEffect(() => { fetchProps(activeSlip.apiKey, activeSport); }, [activeSlip, activeSport, fetchProps]);
 
@@ -510,7 +531,7 @@ export default function OptimizerPage() {
 
                     {/* Book odds */}
                     <div>
-                      <BookOddsPills books={prop.sharpBooks} side={bestSide} dfsLine={prop.line} />
+                      <BookOddsPills books={prop.sharpBooks} extraBooks={secondaryBooks[propKey(prop)] ?? []} side={bestSide} dfsLine={prop.line} />
                     </div>
 
                     {/* Edge */}
@@ -599,7 +620,7 @@ export default function OptimizerPage() {
                       </div>
                     </div>
 
-                    <BookOddsPills books={prop.sharpBooks} side={bestSide} dfsLine={prop.line} />
+                    <BookOddsPills books={prop.sharpBooks} extraBooks={secondaryBooks[propKey(prop)] ?? []} side={bestSide} dfsLine={prop.line} />
                   </div>
                 </div>
               );
